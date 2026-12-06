@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 # The backend package sits beside this file; the gateway imports the api module
 # by path, so the dashboard folder is not automatically on sys.path.
@@ -205,7 +205,7 @@ async def cancel_job(job_id: str) -> dict[str, Any]:
 
 
 @router.get("/ui.css")
-async def ui_css() -> dict[str, Any]:
+async def ui_css() -> JSONResponse:
     """The plugin's stylesheets, concatenated in cascade order.
 
     Generated sheets port the upstream CSS modules (every rule scoped under the
@@ -236,7 +236,12 @@ async def ui_css() -> dict[str, Any]:
                 detail=f"{name} 尚未生成：跑 scripts/build_panel_css.py 与 scripts/build_plugin_ui_css.py",
             )
         parts.append(path.read_text(encoding="utf-8"))
-    return {"css": "\n".join(parts)}
+    # Never cacheable: the sheets are regenerated from the vendored sources and this
+    # route re-reads them on every request, so a cached copy can only ever be stale.
+    return JSONResponse(
+        content={"css": "\n".join(parts)},
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
 
 
 # --- history -------------------------------------------------------------

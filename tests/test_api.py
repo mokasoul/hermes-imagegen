@@ -337,3 +337,8 @@ def test_ui_css_ships_every_surface_sheet(client):
     assert ".ig-results .row" in css or ".ig-results.row" in css
     assert ".ig-menu .menu" in css or ".ig-menu.menu" in css
     assert "dsw-alias" not in css, "a generated sheet still references DSH tokens"
+    # The sheet is regenerated from vendored sources and re-read on every request, so a
+    # cached copy can only ever be stale. Without this header the Electron main-process
+    # HTTP cache replays the previous body: the plugin then runs NEW JavaScript (version
+    # badge, new panels) while painting the OLD stylesheet, with no error anywhere.
+    assert "no-store" in response.headers.get("cache-control", "")

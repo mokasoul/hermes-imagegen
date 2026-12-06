@@ -86,6 +86,10 @@ const $references = atom([])
 // that its pixel size matches the first reference image).
 const $mask = atom('')
 const $job = atom(null)
+// What the centre column is showing: the live job, a history row, or nothing
+// (nothing = the case grid). Upstream treats that column as a preview pane —
+// clicking a history card loads that run into it.
+const $preview = atom(null)
 const $error = atom('')
 const $busy = atom(false)
 const $version = atom('')
@@ -219,6 +223,7 @@ async function startJob() {
     }
     const response = await api.rest('/jobs', { method: 'POST', body, timeoutMs: 30000 })
     $job.set(response.job)
+    $preview.set({ kind: 'job' })
   } catch (error) {
     $error.set(errorText(error))
   } finally {
@@ -242,6 +247,15 @@ function useJobPolling() {
   const queryClient = useQueryClient()
   const jobId = job && isRunning(job) ? job.id : ''
   const finishedId = job && job.id && !isRunning(job) ? job.id : ''
+  const startedId = job && job.id && isRunning(job) ? job.id : ''
+
+  // The backend inserts the history row the moment a run is created (status
+  // "running"), so the rail can show work in progress — it just has to refetch.
+  useEffect(() => {
+    if (!startedId) return
+    queryClient.invalidateQueries({ queryKey: ['hermes-imagegen', 'history-rail'] })
+    queryClient.invalidateQueries({ queryKey: ['hermes-imagegen', 'history'] })
+  }, [startedId, queryClient])
 
   // A finished job adds a row to /history. Nothing else refetches that query, so
   // the rail kept showing pre-run records until it was refreshed by hand.
@@ -485,15 +499,79 @@ function BoardLightbox({ images, index, onChange, onClose }) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [images.length, index, onChange, onClose])
 
+  const stop = event => event.stopPropagation()
+  // Keyboard worked but nothing was visible: a viewer with no buttons reads as a
+  // dead end. Every action the keys do is now a real button.
   return jsxs('div', {
     className: 'ig-lightbox',
     onMouseDown: onClose,
     children: [
-      jsx('img', { alt: '', draggable: false, src: current, onMouseDown: event => event.stopPropagation() }),
+      jsx('img', { alt: '', draggable: false, src: current, onMouseDown: stop }),
+      jsx('button', {
+        'aria-label': '关闭',
+        className: 'dshLightboxClose',
+        onClick: event => {
+          stop(event)
+          onClose()
+        },
+        title: '关闭 (Esc)',
+        type: 'button',
+        children: '×'
+      }),
+      images.length > 1
+        ? jsx('button', {
+            'aria-label': '上一张',
+            className: 'dshLightboxNav dshLightboxPrev',
+            onClick: event => {
+              stop(event)
+              onChange((index - 1 + images.length) % images.length)
+            },
+            title: '上一张 (←)',
+            type: 'button',
+            children: '‹'
+          })
+        : null,
+      images.length > 1
+        ? jsx('button', {
+            'aria-label': '下一张',
+            className: 'dshLightboxNav dshLightboxNext',
+            onClick: event => {
+              stop(event)
+              onChange((index + 1) % images.length)
+            },
+            title: '下一张 (→)',
+            type: 'button',
+            children: '›'
+          })
+        : null,
+      jsxs('div', {
+        className: 'dshLightboxBar',
+        onMouseDown: stop,
+        children: [
+          jsx('button', {
+            className: 'dshLightboxAction',
+            onClick: () => saveDataUrl(current, `imagegen-${index + 1}.png`),
+            type: 'button',
+            children: '下载这一张'
+          }),
+          images.length > 1
+            ? jsx('button', {
+                className: 'dshLightboxAction',
+                onClick: () => {
+                  images.forEach((dataUrl, position) => {
+                    window.setTimeout(() => saveDataUrl(dataUrl, `imagegen-${position + 1}.png`), position * 350)
+                  })
+                },
+                type: 'button',
+                children: `全部下载 (${images.length})`
+              })
+            : null
+        ]
+      }),
       images.length > 1
         ? jsxs('span', {
             className: 'ig-lightboxCount',
-            children: [`${index + 1} / ${images.length}`, ' ←/→ 切换 · Esc 关闭']
+            children: [index + 1, ' / ', images.length, '  ←/→ 切换 · Esc 关闭']
           })
         : null
     ]
@@ -780,8 +858,12 @@ function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry, size, onImage
   })
 }
 
-function ResultBoard() {
-  const job = useValue($job)
+function ResultBoard({ record = null }) {
+  const liveJob = useValue($job)
+  // A history row and a live job carry the same fields (images/params/status/
+  // model/channel_name/created_at), so one board renders both.
+  const job = record || liveJob
+  const isHistory = Boolean(record)
   const draft = useValue($draft)
   const settings = useValue($settings)
   useJobPolling()
@@ -979,8 +1061,13 @@ function ResultBoard() {
           jsxs('div', {
             className: 'heading',
             children: [
-              jsx('strong', { children: running ? '正在生成' : '本次结果' }),
-              jsx('span', { className: 'count', children: String(cards.length) })
+              jsx('strong', {
+                children: running ? '正在生成' : isHistory ? '历史记录' : '本次结果'
+              }),
+              jsx('span', { className: 'count', children: String(cards.length) }),
+              isHistory && job.created_at
+                ? jsx('span', { className: 'dshBoardStamp', children: formatStamp(job.created_at) })
+                : null
             ]
           }),
           jsxs('div', {
@@ -995,7 +1082,7 @@ function ResultBoard() {
               !running
                 ? jsx('button', {
                     className: 'dshTool',
-                    onClick: () => { $job.set(null); haptic('tap') },
+                    onClick: () => { $preview.set(null); haptic('tap') },
                     type: 'button',
                     children: '灵感案例'
                   })
@@ -1344,7 +1431,7 @@ function ParamField({ label, hint, children }) {
 
 /** One history record in the rail: native skeleton while the thumb loads,
  * token-coloured utilities for the card itself (no bespoke stylesheet). */
-function StudioRailItem({ record, onOpen }) {
+function StudioRailItem({ record, onOpen, selected }) {
   const first = (record.images && record.images[0]) || null
   const query = useQuery({
     queryKey: ['hermes-imagegen', 'image', first ? first.id : 'none'],
@@ -1360,11 +1447,25 @@ function StudioRailItem({ record, onOpen }) {
   } else if (query.data && query.data.data_url) {
     thumb = jsx('img', { alt: '', className: 'size-12 rounded-md bg-(--ui-bg-tertiary) object-cover', decoding: 'async', loading: 'lazy', src: query.data.data_url })
   }
+  // Upstream marks the batch size on the thumbnail corner: one card is one RUN,
+  // and "4 张" is how you tell how many pictures are behind it.
+  const total = (record.images && record.images.length) || Number(record.params && record.params.n) || 0
+  if (total > 0) {
+    thumb = jsxs('span', {
+      className: 'relative inline-flex',
+      children: [
+        thumb,
+        jsx('span', { className: 'dshRailCount', children: String(total) })
+      ]
+    })
+  }
+  const active = Boolean(selected)
+  const running = record.status === 'running' || record.status === 'queued'
 
   return jsxs('button', {
-    className:
-      'grid grid-cols-[48px_minmax(0,1fr)] items-center gap-2 rounded-md border border-(--ui-stroke-secondary) p-1.5 text-left hover:border-(--ui-stroke-primary) hover:bg-(--ui-bg-tertiary)',
+    className: active ? 'dshRailItem dshRailItem-active' : 'dshRailItem',
     onClick: () => onOpen(record),
+    'aria-current': active ? 'true' : undefined,
     type: 'button',
     children: [
       thumb,
@@ -1374,7 +1475,9 @@ function StudioRailItem({ record, onOpen }) {
           jsx('span', { className: 'truncate text-xs text-(--ui-text-primary)', children: record.prompt || '无提示词' }),
           jsx('span', {
             className: 'truncate text-[0.625rem] text-(--ui-text-quaternary)',
-            children: `${record.mode === 'edit' ? '图生图' : '文生图'} · ${formatStamp(record.created_at)}`
+            children: running
+              ? `${record.mode === 'edit' ? '图生图' : '文生图'} · 生成中…`
+              : `${record.mode === 'edit' ? '图生图' : '文生图'} · ${record.model || ''} · ${total || 0} 张 · ${formatStamp(record.created_at)}`
           })
         ]
       })
@@ -1396,7 +1499,46 @@ function RailSkeleton() {
   })
 }
 
+/** The centre column: case grid when nothing is selected, otherwise the run it
+ * points at — the live job or any history record, running or finished. */
+function PreviewPane() {
+  const preview = useValue($preview)
+  const recordId = preview && preview.kind === 'record' ? preview.id : ''
+  const query = useQuery({
+    queryKey: ['hermes-imagegen', 'record', recordId || 'none'],
+    queryFn: () => api.rest(`/history/${recordId}`),
+    enabled: Boolean(recordId),
+    staleTime: Infinity
+  })
+
+  if (!preview) return jsx(InspirationPanel, {})
+  if (preview.kind === 'job') return jsx(ResultBoard, {})
+
+  if (query.isPending) {
+    return jsxs('div', {
+      className: 'dshCol gap-3 p-4',
+      children: [
+        jsx(Skeleton, { className: 'h-3 w-40' }),
+        jsx(Skeleton, { className: 'min-h-[240px] w-full rounded-lg' })
+      ]
+    })
+  }
+  if (query.error) {
+    return jsx(EmptyState, {
+      className: 'min-h-0 py-10',
+      description: errorText(query.error),
+      title: '这条记录打不开'
+    })
+  }
+  const record = (query.data && query.data.generation) || null
+  if (!record) {
+    return jsx(EmptyState, { className: 'min-h-0 py-10', description: '记录不存在', title: '没有内容' })
+  }
+  return jsx(ResultBoard, { record })
+}
+
 function StudioRail({ onOpen }) {
+  const preview = useValue($preview)
   const query = useQuery({
     queryKey: ['hermes-imagegen', 'history-rail'],
     queryFn: () => api.rest('/history?limit=8&offset=0'),
@@ -1419,7 +1561,17 @@ function StudioRail({ onOpen }) {
       className: 'min-h-0 flex-1',
       children: jsx(ScrollBody, {
         className: 'flex flex-col gap-2 pr-1',
-        children: records.map(record => jsx(StudioRailItem, { onOpen, record }, record.id))
+        children: records.map(record =>
+          jsx(
+            StudioRailItem,
+            {
+              onOpen,
+              record,
+              selected: Boolean(preview && preview.kind === 'record' && preview.id === record.id)
+            },
+            record.id
+          )
+        )
       })
     })
   }
@@ -1781,13 +1933,14 @@ function StudioView() {
             className: 'dshCol dshCenter',
             children: jsx('div', {
               className: 'dshCenterBody',
-              children: job && job.id ? jsx(ResultBoard, {}) : jsx(InspirationPanel, {})
+              children: jsx(PreviewPane, {})
             })
           }),
 
           // ── right: history rail ─────────────────────────────────────────
           jsx(StudioRail, {
             onOpen: record => {
+              $preview.set({ kind: 'record', id: record.id })
               loadRecordIntoStudio(record)
               haptic('tap')
             }

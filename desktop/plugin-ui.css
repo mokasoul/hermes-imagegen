@@ -183,6 +183,10 @@
   height: 96px;
 }
 
+.ig-root .h-3 {
+  height: 12px;
+}
+
 .ig-root .h-5 {
   height: 20px;
 }
@@ -215,14 +219,6 @@
   display: none;
 }
 
-.ig-root .hover\:bg-\(--ui-bg-tertiary\):hover {
-  background-color: var(--ui-bg-tertiary);
-}
-
-.ig-root .hover\:border-\(--ui-stroke-primary\):hover {
-  border-color: var(--ui-stroke-primary);
-}
-
 .ig-root .hover\:text-\(--ui-danger\):hover {
   color: var(--ui-danger);
 }
@@ -233,6 +229,10 @@
 
 .ig-root .hover\:underline:hover {
   text-decoration: underline;
+}
+
+.ig-root .inline-flex {
+  display: inline-flex;
 }
 
 .ig-root .inset-0 {
@@ -293,6 +293,10 @@
 
 .ig-root .min-h-\[128px\] {
   min-height: 128px;
+}
+
+.ig-root .min-h-\[240px\] {
+  min-height: 240px;
 }
 
 .ig-root .min-w-0 {
@@ -399,6 +403,10 @@
   padding-block: 6px;
 }
 
+.ig-root .py-10 {
+  padding-block: 40px;
+}
+
 .ig-root .py-2 {
   padding-block: 8px;
 }
@@ -437,6 +445,10 @@
 
 .ig-root .rounded-\[6px\] {
   border-radius: 6px;
+}
+
+.ig-root .rounded-lg {
+  border-radius: 8px;
 }
 
 .ig-root .rounded-md {
@@ -533,6 +545,10 @@
 
 .ig-root .w-24 {
   width: 96px;
+}
+
+.ig-root .w-40 {
+  width: 160px;
 }
 
 .ig-root .w-8 {

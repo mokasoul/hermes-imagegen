@@ -2043,8 +2043,12 @@ function ensurePanelCss() {
     return
   }
   panelCssLoaded = true
+  // A cache-busting token: the gateway serves this sheet without a cache header, so the
+  // Electron main-process HTTP cache happily replays the previous body across plugin
+  // reloads. That is how a plugin can show its NEW JavaScript (version badge, new panels)
+  // while still painting the OLD stylesheet. Each reload now asks a different URL.
   api
-    .rest('/ui.css')
+    .rest(`/ui.css?v=${Date.now()}`)
     .then(data => {
       if (!data || !data.css) return
       const style = document.createElement('style')

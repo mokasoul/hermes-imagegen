@@ -1671,6 +1671,9 @@ function StudioView() {
             ]
           }),
 
+          // ── inspiration: DSH keeps a case grid beside the parameters ─────
+          jsx(InspirationPanel, {}),
+
           // ── centre: the result board ─────────────────────────────────────
           jsx('div', {
             className: 'dshCol dshCenter',
@@ -2528,6 +2531,96 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
           jsx(Button, { className: 'shrink-0', size: 'xs', variant: 'ghost', onClick: () => onUse(item), children: '用这条' })
         ]
       })
+    ]
+  })
+}
+
+/** The 4x3 case grid DSH keeps beside the prompt column (「灵感案例」).
+ *
+ * Twelve thumbnails from the template library, one shuffle, and a click that
+ * loads the case's prompt into the box — the same handful of cases the library
+ * page shows, just reachable without leaving the studio. */
+const INSPIRATION_COLUMNS = 12
+const INSPIRATION_ROWS = 12
+
+function InspirationPanel() {
+  const [source, setSource] = useState('vibeui')
+  const [offset, setOffset] = useState(0)
+
+  const sources = useQuery({
+    queryKey: ['hermes-imagegen', 'inspiration-sources'],
+    queryFn: () => api.rest('/templates/sources'),
+    staleTime: Infinity
+  })
+
+  useEffect(() => {
+    const first = sources.data && sources.data.sources && sources.data.sources[0]
+    if (first && first.id) setSource(first.id)
+  }, [sources.data])
+
+  const list = useQuery({
+    queryKey: ['hermes-imagegen', 'inspiration', source, offset],
+    queryFn: () => api.rest(`/templates/list?source=${encodeURIComponent(source)}&q=&category=&offset=${offset}&limit=${INSPIRATION_COLUMNS}`),
+    staleTime: 5 * 60 * 1000,
+    retry: 1
+  })
+
+  const items = (list.data && list.data.cases) || []
+  const total = (list.data && list.data.total) || 0
+
+  const shuffle = () => {
+    const span = Math.max(1, total - INSPIRATION_COLUMNS)
+    setOffset(Math.floor(Math.random() * span))
+    haptic('tap')
+  }
+
+  const useCase = item => {
+    if (!item) return
+    patchDraft({ prompt: item.prompt || '' })
+    host.notify({ kind: 'success', message: '提示词已填入' })
+    haptic('tap')
+  }
+
+  const cards = []
+  for (let index = 0; index < INSPIRATION_ROWS; index += 1) {
+    const item = items[index]
+    cards.push(
+      item
+        ? jsx('button', {
+            'aria-label': item.title || item.id,
+            className: 'dshCaseCard',
+            onClick: () => useCase(item),
+            title: item.title || item.prompt || item.id,
+            type: 'button',
+            children: jsx(TemplateThumb, { caseId: item.id, className: 'dshCaseThumb', source })
+          }, `${item.id ?? index}`)
+        : jsx('div', { className: 'dshCaseCard', 'data-empty': '' }, `empty-${index}`)
+    )
+  }
+
+  return jsxs('div', {
+    className: 'dshCol dshInspiration',
+    children: [
+      jsxs('div', {
+        className: 'dshInspirationHead',
+        children: [
+          jsx('span', { children: '灵感案例' }),
+          jsx('button', {
+            className: 'dshTool',
+            disabled: list.isPending || total === 0,
+            onClick: shuffle,
+            type: 'button',
+            children: '随机'
+          })
+        ]
+      }),
+      jsx('div', { className: 'dshCaseGrid', 'data-count': String(items.length), children: cards }),
+      list.error
+        ? jsx('span', { className: 'dshInspirationHint', children: errorText(list.error) })
+        : jsx('span', {
+            className: 'dshInspirationHint',
+            children: total > 0 ? `${offset + 1}–${Math.min(offset + items.length, total)} / ${total}` : '案例库为空'
+          })
     ]
   })
 }

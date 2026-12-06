@@ -2678,15 +2678,14 @@ function InspirationPanel() {
       item
         ? jsx('button', {
             'aria-label': item.title || item.id,
-            className:
-              'aspect-[4/3] w-full overflow-hidden rounded-md border border-(--ui-stroke-secondary) bg-(--ui-bg-tertiary) p-0 hover:border-(--ui-accent)',
+            className: 'dshCaseCard',
             onClick: () => useCase(item),
             title: item.title || item.prompt || item.id,
             type: 'button',
-            children: jsx(TemplateThumb, { caseId: item.id, className: 'h-full w-full object-cover', source })
+            children: jsx(TemplateThumb, { caseId: item.id, className: 'dshCaseThumb', source })
           }, `${item.id ?? index}`)
         : jsx('div', {
-            className: 'aspect-[4/3] w-full rounded-md border border-dashed border-(--ui-stroke-secondary)',
+            className: 'dshCaseCard',
             'data-empty': ''
           }, `empty-${index}`)
     )
@@ -2694,15 +2693,15 @@ function InspirationPanel() {
 
   // Loading and empty are SDK components; the grid is plain layout over tokens.
   let body = jsx('div', {
-    className: 'grid grid-cols-[repeat(4,minmax(0,1fr))] gap-1.5',
+    className: 'dshCaseGrid',
     'data-count': String(items.length),
     children: cards
   })
   if (list.isPending) {
     body = jsx('div', {
-      className: 'grid grid-cols-[repeat(4,minmax(0,1fr))] gap-1.5',
+      className: 'dshCaseGrid',
       children: Array.from({ length: INSPIRATION_ROWS }, (unused, index) =>
-        jsx(Skeleton, { className: 'aspect-[4/3] w-full rounded-md' }, `inspiration-skeleton-${index}`)
+        jsx(Skeleton, { className: 'dshCaseCard' }, `inspiration-skeleton-${index}`)
       )
     })
   } else if (items.length === 0) {

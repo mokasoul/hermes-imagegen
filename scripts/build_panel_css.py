@@ -71,11 +71,14 @@ TOKENS = {
     "label-error": "--ui-red",
     "status-danger": "--ui-red",
     "state-error": "--ui-red",
-    # ``bg-base`` is the panel's own surface colour upstream. Hermes'
-    # ``--ui-bg-primary`` is a near-transparent tint meant to sit ON a surface,
-    # so mapping bg-base onto it left the panel translucent and it read as a
-    # grey veil over the pane. ``--ui-bg-editor`` is the opaque pane surface.
-    "bg-base": "--ui-bg-editor",
+    # ``bg-base`` is the panel's own surface colour upstream. The SDK docs are
+    # explicit: "Panes already sit on the app's editor background — leave the
+    # background alone". So the panel paints the SAME token the pane itself is
+    # painted with (``--ui-editor-surface-background``), which the redesign shell
+    # re-points at its own stage colour. Any other token — including
+    # ``--ui-bg-primary``, whose accent mix the redesign sets to 0% — leaves the
+    # panel a differently-tinted, near-transparent sheet on top of the pane.
+    "bg-base": "--ui-editor-surface-background",
     "bg-layer-1": "--ui-bg-secondary",
     "bg-layer-2": "--ui-bg-tertiary",
     "bg-layer-3": "--ui-bg-quaternary",
@@ -93,7 +96,7 @@ TOKENS = {
 # Canvas``). It resolves to the browser's default canvas colour, which ignores the
 # app theme and does not match the pane behind the plugin — measured in the app as
 # a grey band across the whole surface. Map it to the opaque pane surface.
-SYSTEM_COLORS = {"Canvas": "var(--ui-bg-editor)"}
+SYSTEM_COLORS = {"Canvas": "var(--ui-editor-surface-background)"}
 
 
 def map_system_colors(text: str) -> str:

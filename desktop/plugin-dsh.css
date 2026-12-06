@@ -157,7 +157,10 @@
   border: 1px solid var(--ui-stroke-secondary);
   border-radius: 10px;
   outline: none;
-  background: var(--ui-bg-primary);
+  /* A text field needs a surface you can see. `--ui-bg-primary` is a tint meant
+     to sit ON a surface (the redesign drives its accent mix to 0%, leaving it
+     almost fully transparent); `--ui-bg-card` is the shell's real card surface. */
+  background: var(--ui-bg-card);
   color: var(--ui-text-primary);
   font: inherit;
   font-size: 13px;

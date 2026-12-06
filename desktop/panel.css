@@ -106,9 +106,6 @@ display: none !important;
 .ig-root{
 display: none !important;
 }
-.ig-root{
-display: none !important;
-}
 @media (max-width: 760px){.ig-root, .ig-root{
 grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(340px, 0.9fr);
@@ -131,102 +128,16 @@ padding-left: max(0px, calc(var(--dsh-frame-leading-clearance, 0px) - 16px));
 .ig-root, .ig-root{
 padding-top: max(0px, calc(var(--dsh-frame-top-clearance, 0px) - 14px));
 }
-.ig-root .entry{
-display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 32px;
-  padding: 0 12px;
-  background: transparent;
-  border: none;
-  border-radius: 8px;
-  color: var(--ui-text-secondary);
-  cursor: pointer;
-  font-size: 13px;
-  white-space: nowrap;
+.ig-root{
+background-color: var(--ui-row-hover-background);
 }
-.ig-root .entry:hover{
-background: var(--dsw-specific-sidebar-nav-item-hover);
-  color: var(--ui-text-primary);
-}
-.ig-root .entry[data-active]{
-background: var(--dsw-specific-sidebar-nav-item-active);
-  color: var(--ui-text-primary);
-  font-weight: 600;
-}
-.ig-root .entryIcon{
+.ig-root .panelIcon{
 display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: none;
 }
-.ig-root .entryLabel{
-overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ig-root .sessionTabs{
-display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 2px;
-  width: 100%;
-  min-width: 0;
-  padding: 3px;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 9px;
-  background: var(--ui-bg-secondary);
-}
-.ig-root .sessionTab{
-display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 7px;
-  color: var(--ui-text-secondary);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.ig-root [data-sidebar-collapsed] .sessionTabs{
-display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: auto;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-}
-.ig-root [data-sidebar-collapsed] .sessionTab{
-width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 9px;
-  font-size: 0;
-}
-.ig-root [data-sidebar-collapsed] .sessionTabLabel{
-display: none;
-}
-.ig-root .sessionTab:hover, .ig-root .sessionTab[data-active]{
-color: var(--ui-text-primary);
-  background: var(--dsw-specific-sidebar-nav-item-active);
-}
-.ig-root .sessionTabIcon{
-display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-}
-.ig-root .sessionTabLabel{
-min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.ig-root .panelIcon[data-active]{
+color: var(--ui-accent);
 }
 .ig-root [class*='regionArea']{
 position: relative;
@@ -249,6 +160,19 @@ position: absolute;
 .ig-root{
 display: flex;
 }
+.ig-root{
+/* The takeover header should start at the top of the shell's region; the
+     brand/window band above it belongs to the host, not to this panel. */
+  padding-top: 0;
+  animation: ig-dshHistorySlideIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ig-dshHistorySlideIn{from{
+opacity: 0; transform: translateX(-10px);
+}
+to{
+opacity: 1; transform: translateX(0);
+}
+}
 .ig-root .sidebarHistoryHost .history{
 width: 100%;
   height: 100%;
@@ -259,13 +183,45 @@ width: 100%;
 .ig-root [data-dsh-frame][data-sidebar-collapsed] .sidebarHistoryHost{
 display: none;
 }
-.ig-root [data-dsh-frame][data-sidebar-collapsed] .entry{
-justify-content: center;
-  padding: 0;
-  width: 100%;
+.ig-root, .ig-root{
+display: none !important;
 }
-.ig-root [data-dsh-frame][data-sidebar-collapsed] .entryLabel{
-display: none;
+.ig-root{
+grid-template-rows: 0 0 minmax(0, 1fr) auto auto !important;
+}
+.ig-root .sidebarModeBar{
+flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 6px;
+}
+.ig-root .sidebarBack{
+flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px 0 9px;
+  border: 1px solid var(--ui-stroke-secondary);
+  border-radius: 9px;
+  background: var(--ui-bg-primary, Canvas);
+  color: var(--ui-text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 560;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ig-root .sidebarBack:hover{
+background: var(--ui-bg-tertiary);
+}
+.ig-root .sidebarBack:focus-visible{
+outline: 2px solid var(--ui-accent); outline-offset: 1px;
+}
+.ig-root .sidebarBack svg{
+flex: none; color: var(--ui-text-secondary);
 }
 .ig-root .view{
 width: 100%;
@@ -331,6 +287,30 @@ display: inline-flex;
 .ig-root .githubLink:hover{
 color: var(--ui-text-primary);
   background: var(--ui-bg-tertiary);
+}
+.ig-root .exitButton{
+display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+.ig-root .exitButton:hover{
+color: var(--ui-text-primary);
+  background: var(--ui-bg-tertiary);
+}
+.ig-root .exitButton:focus-visible{
+outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--ui-accent));
+  outline-offset: 1px;
 }
 .ig-root .connectionStatus{
 display: inline-flex;
@@ -586,30 +566,21 @@ display: flex;
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  /* Drawer-like collapse/expand instead of the old hard jump (#107). The
+     transition is disabled while the user drags the resizer so pointer
+     movement stays 1:1. */
+  transition: width 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    min-width 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    max-width 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ig-root .config[data-resizing='true']{
+transition: none;
 }
 .ig-root .configHeader{
 display: flex;
   justify-content: flex-end;
   flex: none;
   min-height: 28px;
-}
-.ig-root .configToggle{
-display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 7px;
-  color: var(--ui-text-secondary);
-  background: var(--ui-bg-secondary);
-  cursor: pointer;
-}
-.ig-root .configToggle:hover, .ig-root .configToggle:focus-visible{
-border-color: var(--ui-accent);
-  color: var(--ui-accent);
-  outline: none;
 }
 .ig-root .config[data-collapsed='true']{
 width: 38px;
@@ -655,6 +626,9 @@ position: relative;
   border-radius: 12px;
   background: var(--ui-bg-secondary);
   overflow: hidden;
+}
+.ig-root .canvas[data-template-gutter]{
+padding-right: 56px;
 }
 .ig-root .taskTray{
 position: absolute;
@@ -889,34 +863,173 @@ color: var(--ui-text-secondary); font-size: 13px; line-height: 1.55;
 align-self: flex-end; min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px; color: var(--ui-bg-secondary); background: var(--ui-accent); cursor: pointer; font: inherit; font-size: 12px;
 }
 .ig-root .conversationPicker{
-position: fixed; z-index: 1150; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 38%);
+position: fixed;
+  z-index: 1150;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 42%);
+  backdrop-filter: blur(3px);
 }
 .ig-root .conversationPickerBody{
-display: flex; width: min(420px, 100%); flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--ui-stroke-primary); border-radius: 12px; color: var(--ui-text-primary); background: var(--ui-bg-secondary); box-shadow: 0 16px 48px rgb(0 0 0 / 24%);
+display: flex;
+  width: min(460px, 100%);
+  max-height: min(560px, calc(100dvh - 40px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ui-stroke-primary);
+  border-radius: 14px;
+  color: var(--ui-text-primary);
+  background-color: Canvas;
+  background-image:
+    linear-gradient(var(--ui-bg-primary, transparent), var(--ui-bg-primary, transparent)),
+    linear-gradient(var(--ui-bg-secondary, Canvas), var(--ui-bg-secondary, Canvas));
+  box-shadow: 0 22px 60px rgb(0 0 0 / 32%);
 }
-.ig-root .conversationPickerBody h2{
-margin: 0; font-size: 16px; font-weight: 650;
+.ig-root .conversationPickerHeader{
+display: flex; flex-direction: column; gap: 4px; padding: 16px 18px 10px;
 }
-.ig-root .conversationPickerBody p{
-margin: 0; color: var(--ui-text-secondary); font-size: 13px; line-height: 1.5;
+.ig-root .conversationPickerHeader h2{
+margin: 0; font-size: 15px; font-weight: 650;
 }
-.ig-root .conversationPickerBody label{
-display: flex; flex-direction: column; gap: 6px; color: var(--ui-text-secondary); font-size: 12px;
+.ig-root .conversationPickerHeader p{
+margin: 0; color: var(--ui-text-tertiary); font-size: 12px; line-height: 1.5;
 }
-.ig-root .conversationPickerBody select{
-width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--ui-stroke-primary); border-radius: 7px; color: var(--ui-text-primary); background: var(--ui-bg-primary); font: inherit;
+.ig-root .conversationPickerSearch{
+display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 0 18px 10px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-stroke-primary);
+  border-radius: 9px;
+  color: var(--ui-text-tertiary);
+  background: var(--ui-bg-tertiary);
+  transition: border-color 0.15s ease;
 }
-.ig-root .conversationPickerBody footer{
-display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px;
+.ig-root .conversationPickerSearch:focus-within{
+border-color: var(--ui-accent);
 }
-.ig-root .conversationPickerBody footer button{
-min-height: 32px; padding: 0 12px; border: 1px solid var(--ui-stroke-primary); border-radius: 7px; color: var(--ui-text-secondary); background: var(--ui-bg-tertiary); cursor: pointer; font: inherit; font-size: 12px;
+.ig-root .conversationPickerSearch input{
+flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  color: var(--ui-text-primary);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
 }
-.ig-root .conversationPickerBody footer button:last-child{
-border-color: var(--ui-accent); color: #fff; background: var(--ui-accent);
+.ig-root .conversationPickerSearch input::-webkit-search-cancel-button{
+cursor: pointer;
 }
-.ig-root .conversationPickerBody footer button:disabled{
-cursor: not-allowed; opacity: .5;
+.ig-root .conversationPickerList{
+display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 8px;
+  scrollbar-width: thin;
+}
+.ig-root .conversationPickerRow{
+display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ig-root .conversationPickerRow:hover{
+background: var(--ui-row-hover-background, var(--ui-bg-tertiary));
+}
+.ig-root .conversationPickerRow[data-active]{
+border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+}
+.ig-root .conversationPickerRow:focus-visible{
+outline: 2px solid var(--ui-accent); outline-offset: 1px;
+}
+.ig-root .conversationPickerRowTitle{
+overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ig-root .conversationPickerRowMeta{
+display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ui-text-tertiary); font-size: 11px; line-height: 1.4;
+}
+.ig-root .conversationPickerPath{
+max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85;
+}
+.ig-root .conversationPickerRunning{
+padding: 0 6px;
+  border-radius: 999px;
+  color: var(--ui-blue, #16a34a);
+  background: color-mix(in srgb, var(--ui-blue, #22c55e) 18%, transparent);
+  font-weight: 600;
+}
+.ig-root .conversationPickerEmpty{
+margin: 14px 4px; color: var(--ui-text-tertiary); font-size: 12px; text-align: center;
+}
+.ig-root .conversationPickerFooter{
+display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--ui-stroke-secondary);
+}
+.ig-root .conversationPickerFooterInfo{
+display: flex; min-width: 0; flex-direction: column; gap: 2px;
+}
+.ig-root .conversationPickerCount{
+color: var(--ui-text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums;
+}
+.ig-root .conversationPickerJump{
+color: var(--ui-text-tertiary); font-size: 11px; line-height: 1.4; opacity: 0.85;
+}
+.ig-root .conversationPickerActions{
+display: flex; flex: none; gap: 8px;
+}
+.ig-root .conversationPickerActions button{
+min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--ui-stroke-primary);
+  border-radius: 8px;
+  color: var(--ui-text-secondary);
+  background: var(--ui-bg-tertiary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ig-root .conversationPickerActions button:hover:not(:disabled){
+color: var(--ui-text-primary); border-color: var(--ui-stroke-primary);
+}
+.ig-root .conversationPickerActions button:last-child{
+border-color: transparent;
+  color: var(--ig-label-primary-foreground, #fff);
+  background: var(--ui-accent);
+  font-weight: 600;
+}
+.ig-root .conversationPickerActions button:last-child:hover:not(:disabled){
+filter: brightness(1.06);
+}
+.ig-root .conversationPickerActions button:disabled{
+cursor: not-allowed; opacity: 0.5;
 }
 .ig-root .history{
 display: flex;
@@ -983,9 +1096,13 @@ color: var(--ui-accent); border-color: var(--ui-accent);
 opacity: .45; cursor: default;
 }
 .ig-root .historyTitle{
-font-size: 13px;
+min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ui-text-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .ig-root .historyNew{
 display: inline-flex;
@@ -1004,20 +1121,6 @@ display: inline-flex;
 color: var(--ui-accent);
   border-color: var(--ui-accent);
 }
-.ig-root .historyClear{
-padding: 2px 8px;
-  font: inherit;
-  font-size: 11.5px;
-  color: var(--ui-text-tertiary);
-  background: transparent;
-  border: 1px solid var(--ui-stroke-primary);
-  border-radius: 999px;
-  cursor: pointer;
-}
-.ig-root .historyClear:hover{
-color: var(--ui-red);
-  border-color: var(--ui-red);
-}
 .ig-root .historyList{
 flex: 1;
   min-height: 0;
@@ -1035,6 +1138,56 @@ width: 8px;
 .ig-root .historyList::-webkit-scrollbar-thumb{
 background: var(--ui-stroke-primary);
   border-radius: 999px;
+}
+.ig-root .historyPagination{
+display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--ui-stroke-secondary);
+  color: var(--ui-text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ig-root .historyPageForm{
+display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ig-root .historyPagination button, .ig-root .historyPageForm input{
+box-sizing: border-box;
+  min-height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--ui-stroke-primary);
+  border-radius: 6px;
+  color: var(--ui-text-primary);
+  background: var(--ui-bg-tertiary);
+  font: inherit;
+}
+.ig-root .historyPagination button{
+display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ig-root .historyPagination button:hover:not(:disabled){
+border-color: var(--ui-accent);
+}
+.ig-root .historyPagination button:disabled{
+opacity: .4;
+  cursor: default;
+}
+.ig-root .historyPageForm input{
+width: 5ch;
+  padding: 0 3px;
+  appearance: textfield;
+  text-align: center;
+}
+.ig-root .historyPageForm input::-webkit-inner-spin-button{
+appearance: none;
 }
 .ig-root .historyEmpty{
 flex: 1;
@@ -1155,6 +1308,64 @@ opacity: 0.5;
 .ig-root .historyIconAction[data-danger]:hover{
 color: var(--ui-red);
   background: color-mix(in srgb, var(--ui-red) 10%, transparent);
+}
+.ig-root .historyMenu{
+position: relative;
+  display: inline-flex;
+}
+.ig-root .historyMenuPanel{
+position: fixed;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--ui-stroke-primary);
+  border-radius: 10px;
+  background: var(--ui-bg-secondary);
+  box-shadow: 0 12px 30px rgb(15 20 40 / 18%), 0 2px 6px rgb(15 20 40 / 8%);
+  animation: ig-historyMenuIn 120ms ease-out;
+}
+.ig-root .historyMenuItem{
+display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-text-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ig-root .historyMenuItem:hover:not(:disabled), .ig-root .historyMenuItem:focus-visible{
+background: var(--ui-row-hover-background);
+  outline: none;
+}
+.ig-root .historyMenuItem:disabled{
+opacity: 0.45;
+  cursor: default;
+}
+.ig-root .historyMenuItem svg{
+flex: none;
+  color: var(--ui-text-tertiary);
+}
+@keyframes ig-historyMenuIn{from{
+opacity: 0; transform: translateY(4px) scale(0.98);
+}
+to{
+opacity: 1; transform: none;
+}
+}
+@media (prefers-reduced-motion: reduce){.ig-root .historyMenuPanel{
+animation: none;
+}
 }
 .ig-root .card{
 display: flex;
@@ -1333,7 +1544,9 @@ position: absolute;
   padding: 0 4px;
   border-radius: 8px;
   background: var(--ui-accent);
-  color: #fff;
+  /* Brand fill flips with the theme (near-black in light, near-white in dark),
+     so the ink has to flip with it: a fixed #fff vanishes in dark mode. */
+  color: var(--ig-label-primary-foreground, var(--ui-bg-primary));
   font-size: 10px;
   font-weight: 600;
   line-height: 16px;
@@ -1360,7 +1573,7 @@ margin-left: 5px;
   padding: 0 4px;
   border-radius: 4px;
   background: var(--ui-accent);
-  color: #fff;
+  color: var(--ig-label-primary-foreground, var(--ui-bg-primary));
   font-size: 9px;
   font-weight: 700;
   line-height: 13px;
@@ -1891,7 +2104,7 @@ display: inline-flex;
 .ig-root .chatToggle:hover{
 color: var(--ui-text-primary);
 }
-.ig-root .chatToggle[data-open='true']{
+.ig-root .chatToggle[data-open='true'], .ig-root .chatToggle[data-config-open='true']{
 color: var(--ui-accent);
   border-color: var(--ui-accent);
 }
@@ -2134,7 +2347,7 @@ flex: 1;
 .ig-root .promptEditorDone{
 height: 28px;
   padding: 0 18px;
-  color: #fff;
+  color: var(--ig-label-primary-foreground, var(--ui-bg-primary));
   background: var(--ui-accent);
   border: 1px solid var(--ui-accent);
   border-radius: 999px;
@@ -2400,6 +2613,12 @@ margin: 14px;
   overflow-wrap: anywhere;
   flex: none;
 }
+.ig-root .liveBoardWheel{
+flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .ig-root .canvasBody{
 flex: 1;
   min-height: 0;
@@ -2435,20 +2654,18 @@ padding: 1px 8px;
   border-radius: 999px;
   white-space: nowrap;
 }
-.ig-root .grid{
-display: grid;
+.ig-root .imageMedia{
+position: relative;
+  display: grid;
   flex: 1;
   min-height: 0;
-  gap: 14px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-}
-.ig-root .grid[data-count='1'] .imageCard{
-grid-area: 1 / 1 / 3 / 3;
+  place-items: center;
+  background: var(--ui-bg-secondary);
 }
 .ig-root .imageCard{
 position: relative;
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   margin: 0;
   border: 1px solid var(--ui-stroke-secondary);
@@ -2456,6 +2673,7 @@ position: relative;
   overflow: hidden;
   background: var(--ui-bg-tertiary);
   cursor: zoom-in;
+  min-width: 0;
   min-height: 0;
 }
 .ig-root .imageCard:focus-visible{
@@ -2501,109 +2719,6 @@ flex: none;
   overflow: hidden;
   text-overflow: ellipsis;
   border-top: 1px solid var(--ui-stroke-secondary);
-}
-.ig-root .download{
-position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 2px 10px;
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 500;
-  color: #fff;
-  background: rgb(15 18 24 / 82%);
-  border: 1px solid rgb(255 255 255 / 62%);
-  border-radius: 999px;
-  text-decoration: none;
-  opacity: 0;
-  transition: opacity 0.12s;
-  backdrop-filter: blur(4px);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 28%);
-}
-.ig-root .imageCard:hover .download{
-opacity: 1;
-}
-.ig-root .download:hover{
-background: rgb(15 18 24 / 94%);
-}
-.ig-root .download:focus-visible{
-opacity: 1;
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-.ig-root .galleryAdd{
-position: absolute;
-  top: 8px;
-  left: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  font: inherit;
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 500;
-  color: #fff;
-  background: rgb(15 18 24 / 82%);
-  border: 1px solid rgb(255 255 255 / 62%);
-  border-radius: 999px;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s;
-  backdrop-filter: blur(4px);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 28%);
-}
-.ig-root .imageCard:hover .galleryAdd{
-opacity: 1;
-}
-.ig-root .galleryAdd:hover{
-background: rgb(15 18 24 / 94%);
-}
-.ig-root .galleryAdd:focus-visible{
-opacity: 1;
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-.ig-root .galleryAdd:disabled{
-opacity: 0.4;
-  cursor: default;
-}
-.ig-root .conversationAdd{
-position: absolute;
-  top: 38px;
-  left: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  border: 1px solid rgb(255 255 255 / 62%);
-  border-radius: 999px;
-  color: #fff;
-  background: rgb(15 18 24 / 82%);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 500;
-  opacity: 0;
-  transition: opacity 0.12s;
-  backdrop-filter: blur(4px);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 28%);
-}
-.ig-root .imageCard:hover .conversationAdd, .ig-root .conversationAdd:focus-visible{
-opacity: 1;
-}
-.ig-root .conversationAdd:hover{
-background: rgb(15 18 24 / 94%);
-}
-.ig-root .conversationAdd:focus-visible{
-opacity: 1;
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-.ig-root .conversationAdd:disabled{
-opacity: 0.4;
-  cursor: default;
 }
 .ig-root .zoomHint{
 position: absolute;
@@ -2660,13 +2775,16 @@ position: fixed;
 }
 .ig-root .lightboxClose{
 position: absolute;
-  top: 16px;
-  right: 16px;
+  /* Clear of the desktop window controls: the old 16/16 position sat in the
+     same corner as the OS close button and invited accidental hits (#106). */
+  top: 44px;
+  right: 64px;
+  z-index: 20;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   color: #fff;
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -2695,19 +2813,21 @@ position: absolute;
 background: rgba(255, 255, 255, 0.26);
 }
 .ig-root .lightboxNav[data-dir='prev']{
-left: max(20px, calc(50% - 640px));
+left: max(20px, calc(50% - 840px));
 }
 .ig-root .lightboxNav[data-dir='next']{
-right: max(20px, calc(50% - 640px));
+right: max(20px, calc(50% - 840px));
 }
 .ig-root .lightboxFigure{
 display: flex;
   flex-direction: column;
   gap: 10px;
   margin: 0;
-  max-width: min(1100px, calc(100vw - 160px));
-  width: min(1100px, calc(100vw - 160px));
-  height: min(820px, calc(100vh - 48px));
+  /* Use the screen the user has: 1100x820 left a 27-inch window mostly empty
+     and made detailed retouching impossible (#106). */
+  max-width: min(1680px, calc(100vw - 96px));
+  width: min(1680px, calc(100vw - 96px));
+  height: min(1200px, calc(100vh - 40px));
   min-height: 0;
 }
 .ig-root .lightboxStage{
@@ -2717,6 +2837,13 @@ flex: 1;
   overflow: auto;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
+}
+.ig-root .lightboxStage[data-pan]{
+cursor: grab;
+}
+.ig-root .lightboxStage[data-panning]{
+cursor: grabbing;
+  user-select: none;
 }
 .ig-root .lightboxScaleFrame{
 display: flex;
@@ -2837,6 +2964,10 @@ padding: 16px;
 width: calc(100vw - 32px);
     max-width: none;
 }
+.ig-root .lightboxClose{
+top: 16px;
+    right: 16px;
+}
 .ig-root .lightboxNav[data-dir='prev']{
 left: 20px;
 }
@@ -2849,6 +2980,13 @@ align-items: stretch;
 }
 .ig-root .lightboxCopy, .ig-root .lightboxActions{
 align-self: flex-end;
+}
+}
+@media (prefers-reduced-motion: reduce){.ig-root .config{
+transition: none;
+}
+.ig-root{
+animation: none;
 }
 }
 @keyframes ig-dshImageGenSpin{to{
@@ -2921,6 +3059,33 @@ padding: 18px 14px; overflow-y: auto; overflow-x: hidden;
 }
 .ig-root .galleryFilterHeading{
 margin: 0 4px 10px; color: var(--ui-text-tertiary); font-size: 12px; font-weight: 600;
+}
+.ig-root .galleryFolderHeading, .ig-root .galleryFolderTitle, .ig-root .galleryFolderLabel{
+display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.ig-root .galleryFolderHeading{
+justify-content: space-between; margin-bottom: 4px;
+}
+.ig-root .galleryFolderHeading .galleryFilterHeading{
+margin-bottom: 0;
+}
+.ig-root .galleryFolderTitle{
+flex-wrap: wrap;
+}
+.ig-root .galleryFolderLabel > svg{
+flex: none;
+}
+.ig-root .galleryFolderLabel > span, .ig-root .galleryFolderTitle h3{
+min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ig-root .galleryFolderIcon{
+display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ui-text-secondary); cursor: pointer;
+}
+.ig-root .galleryFolderIcon:hover:not(:disabled){
+background: var(--ui-bg-tertiary); color: var(--ui-text-primary);
+}
+.ig-root .galleryFolderIcon:disabled{
+opacity: .5; cursor: default;
 }
 .ig-root .galleryFilter{
 display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 9px; color: var(--ui-text-secondary); background: transparent; cursor: pointer; text-align: left;
@@ -2998,7 +3163,7 @@ color: var(--ui-accent); border-color: color-mix(in srgb, var(--ui-accent) 38%, 
 cursor: not-allowed; opacity: .45;
 }
 .ig-root .gallerySelectionBar{
-display: flex; align-items: center; gap: 10px; flex: none; min-width: 0; margin: -4px 0 16px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ui-accent) 35%, var(--ui-stroke-secondary)); border-radius: 9px; background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-bg-secondary));
+display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: none; min-width: 0; margin: -4px 0 16px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ui-accent) 35%, var(--ui-stroke-secondary)); border-radius: 9px; background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-bg-secondary));
 }
 .ig-root .gallerySelectionBar strong{
 flex: none; color: var(--ui-accent); font-size: 12px;
@@ -3178,7 +3343,7 @@ cursor: wait; opacity: .55;
 display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 12px;
 }
 .ig-root .galleryAvatar{
-display: grid; flex: none; width: 27px; height: 27px; place-items: center; border-radius: 50%; color: #fff; background: var(--ui-accent); font-size: 12px; font-weight: 700;
+display: grid; flex: none; width: 27px; height: 27px; place-items: center; border-radius: 50%; color: var(--ig-label-primary-foreground, var(--ui-bg-primary)); background: var(--ui-accent); font-size: 12px; font-weight: 700;
 }
 .ig-root .galleryCardInfo{
 display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px;
@@ -3276,18 +3441,8 @@ width: 100%; flex-wrap: wrap; justify-content: flex-start;
 grid-template-columns: 1fr;
 }
 }
-.ig-root .pptAction{
-position: absolute; top: 68px; left: 8px; padding: 3px 10px; border: 1px solid rgb(255 255 255 / 62%); border-radius: 999px; color: #fff; background: rgb(15 18 24 / 82%); font: inherit; font-size: 12px; cursor: pointer; opacity: 0;
-}
-.ig-root .imageCard:hover .pptAction, .ig-root .pptAction:focus-visible{
-opacity: 1;
-}
 .ig-root .comparisonPpt{
 margin: 8px; padding: 6px 10px; border: 1px solid var(--ui-stroke-primary); border-radius: 8px; background: var(--ui-bg-tertiary); color: inherit; cursor: pointer; font-size: 12px;
-}
-@media (hover: none){.ig-root .pptAction{
-opacity: 1;
-}
 }
 .ig-root :global([data-imagegen-private='true']) img{
 visibility: hidden !important;
@@ -3304,25 +3459,6 @@ color: var(--ui-accent); border-color: var(--ui-accent);
 }
 .ig-root .fullscreenPrivacy{
 position: fixed; top: 14px; right: 62px; z-index: 1; padding: 6px 10px; border: 1px solid #777; border-radius: 6px; color: white; background: #222; cursor: pointer;
-}
-.ig-root .imageCopyAction{
-position: absolute; top: 38px; right: 8px; padding: 2px 10px; font: inherit; font-size: 12px; line-height: 20px;
-  color: white; background: rgb(15 18 24 / 82%); border: 1px solid rgb(255 255 255 / 62%); border-radius: 999px; cursor: pointer; opacity: 0;
-}
-.ig-root .imageCard:hover .imageCopyAction, .ig-root .imageCopyAction:focus-visible{
-opacity: 1;
-}
-.ig-root .imageCopyOverlay{
-position: fixed; z-index: 2000; inset: 0;
-}
-.ig-root .imageCopyMenu{
-position: fixed; min-width: 150px; padding: 4px; border: 1px solid var(--ui-stroke-primary); border-radius: 8px; background: var(--ui-bg-secondary); box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
-}
-.ig-root .imageCopyMenu button{
-width: 100%; padding: 8px 10px; border: 0; border-radius: 5px; text-align: left; color: var(--ui-text-primary); background: transparent; cursor: pointer; font: inherit;
-}
-.ig-root .imageCopyMenu button:hover, .ig-root .imageCopyMenu button:focus-visible{
-background: var(--ui-row-hover-background);
 }
 .ig-root .imageCopyToast{
 position: fixed; z-index: 2100; right: 20px; bottom: 20px; max-width: min(360px, 90vw); padding: 10px 14px; border-radius: 8px; color: white; background: rgb(20 24 30 / 92%); font-size: 13px;
@@ -3355,7 +3491,7 @@ width: 44px; height: 44px;
 .ig-root .sidebarHistoryHost .historyPrompt{
 -webkit-line-clamp: 1;
 }
-.ig-root{
+.ig-root, .ig-root{
 display: flex !important;
   flex: 1 1 0% !important;
   flex-direction: column;
@@ -3363,4 +3499,16 @@ display: flex !important;
   height: auto;
   max-height: none !important;
   overflow: hidden !important;
+}
+.ig-root{
+grid-template-rows: 8px max-content 2px minmax(0, 1fr) !important;
+}
+.ig-root .historyVersions{
+display: flex; flex-wrap: wrap; gap: 5px;
+}
+.ig-root .historyVersions button{
+border: 1px solid var(--ui-stroke-primary); border-radius: 6px; padding: 4px 7px; background: var(--ui-bg-secondary); color: var(--ui-text-secondary); font: inherit; font-size: 10px; cursor: pointer;
+}
+.ig-root .historyVersions button:hover, .ig-root .historyVersions button:focus-visible{
+color: var(--ui-text-primary); border-color: var(--ui-accent);
 }

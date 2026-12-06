@@ -13,8 +13,11 @@ flex: 1;
   gap: 12px;
   width: 100%;
   min-width: 0;
-  padding: 52px 20px 20px;
+  padding: 12px 20px 20px;
   color: var(--ui-text-primary);
+}
+.ig-results.board[data-task-tray='true'] .toolbar, .ig-results .board[data-task-tray='true'] .toolbar{
+padding-right: 184px;
 }
 .ig-results.toolbar, .ig-results .toolbar{
 display: flex;
@@ -82,7 +85,8 @@ opacity: 0.45;
   cursor: default;
 }
 .ig-results.grid, .ig-results .grid{
-flex: 1;
+container: result-sheet / size;
+  flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -93,6 +97,71 @@ display: flex;
   flex: 1 1 0;
   min-height: 0;
   gap: 12px;
+}
+.ig-results.cell, .ig-results .cell{
+container-type: size;
+  display: flex;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.ig-results.grid[data-dynamic], .ig-results .grid[data-dynamic]{
+justify-content: center;
+}
+.ig-results.grid[data-dynamic] .row, .ig-results .grid[data-dynamic] .row{
+flex: 0 0 auto;
+}
+.ig-results.grid[data-dynamic] .cell, .ig-results .grid[data-dynamic] .cell{
+container-type: normal;
+}
+.ig-results.grid[data-dynamic] .cell[data-fit-image] > [data-result-card], .ig-results .grid[data-dynamic] .cell[data-fit-image] > [data-result-card]{
+width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+}
+.ig-results.grid[data-dynamic] .cell[data-fit-image] [data-result-media], .ig-results .grid[data-dynamic] .cell[data-fit-image] [data-result-media]{
+flex: 0 0 auto;
+  aspect-ratio: var(--result-aspect);
+  max-height: none;
+}
+.ig-results.grid[data-dynamic] .cell:not([data-fit-image]) > [data-result-card], .ig-results .grid[data-dynamic] .cell:not([data-fit-image]) > [data-result-card]{
+min-height: 220px;
+}
+@container result-sheet (max-width: 420px) and (min-height: 300px){.ig-results.grid[data-landscape-pair] > .row, .ig-results .grid[data-landscape-pair] > .row{
+flex-direction: column;
+}
+}
+@supports (width: 1cqh){.ig-results.cell[data-fit-image] > [data-result-card], .ig-results .cell[data-fit-image] > [data-result-card]{
+--result-meta-height: 36px;
+    --result-caption-height: 0px;
+    --result-media-height: max(0px, 100cqh - var(--result-meta-height) - var(--result-caption-height) - 2px);
+    box-sizing: border-box;
+    flex: none;
+    align-self: center;
+    width: min(100%, calc(var(--result-media-height) * var(--result-aspect) + 2px));
+    /* Keep small frames usable for the duration badge and card actions. */
+    min-width: min(100%, 120px);
+    max-height: 100%;
+}
+.ig-results.cell[data-fit-image] > [data-result-card]:has(> figcaption), .ig-results .cell[data-fit-image] > [data-result-card]:has(> figcaption){
+--result-caption-height: 32px;
+}
+.ig-results.cell[data-fit-image] [data-result-media], .ig-results .cell[data-fit-image] [data-result-media]{
+flex: 0 1 auto;
+    aspect-ratio: var(--result-aspect);
+    max-height: var(--result-media-height);
+}
+.ig-results.cell[data-fit-image] .meta, .ig-results .cell[data-fit-image] .meta{
+box-sizing: border-box;
+    height: var(--result-meta-height);
+    line-height: 17px;
+}
+.ig-results.cell[data-fit-image] figcaption, .ig-results .cell[data-fit-image] figcaption{
+box-sizing: border-box;
+    height: var(--result-caption-height);
+}
 }
 .ig-results.grid[data-scroll], .ig-results .grid[data-scroll]{
 overflow-y: auto;
@@ -184,7 +253,7 @@ position: absolute;
   opacity: 0;
   transition: opacity 0.16s ease, background 0.16s ease;
 }
-.ig-results.card:hover .moreButton, .ig-results .card:hover .moreButton, .ig-results.moreButton:focus-visible, .ig-results .moreButton:focus-visible{
+.ig-results[data-result-card]:hover .moreButton, .ig-results [data-result-card]:hover .moreButton, .ig-results.moreButton:focus-visible, .ig-results .moreButton:focus-visible{
 opacity: 1;
 }
 .ig-results.moreButton:hover, .ig-results .moreButton:hover{

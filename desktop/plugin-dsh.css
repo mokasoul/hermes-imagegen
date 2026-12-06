@@ -52,8 +52,20 @@
 .dshStudio {
   display: grid;
   flex: 1;
-  grid-template-columns: 305px minmax(0, 1fr) 235px;
+  /* parameters | inspiration grid | result board | history rail — DSH keeps the
+     case grid right beside the prompt column, so it gets its own narrow lane. */
+  grid-template-columns: 305px 258px minmax(0, 1fr) 235px;
   min-height: 0;
+}
+
+@media (max-width: 1180px) {
+  .dshStudio {
+    grid-template-columns: 285px 0 minmax(0, 1fr) 215px;
+  }
+
+  .dshInspiration {
+    display: none;
+  }
 }
 
 .dshCol {
@@ -392,4 +404,68 @@
   color: #fff;
   font-size: 11.5px;
   transform: translateX(-50%);
+}
+
+/* ── inspiration grid (DSH 「灵感案例」) ──────────────────────────────────── */
+
+.dshInspiration {
+  gap: 8px;
+  padding: 12px 12px 12px 0;
+  border-right: 1px solid var(--ui-stroke-secondary);
+  overflow: hidden;
+}
+
+.dshInspirationHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-text-secondary);
+}
+
+.dshCaseGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: 6px;
+}
+
+.dshCaseCard {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-stroke-secondary);
+  border-radius: 6px;
+  background: var(--ui-bg-tertiary);
+  cursor: pointer;
+}
+
+.dshCaseCard:hover {
+  border-color: var(--ui-accent);
+}
+
+.dshCaseCard[data-empty] {
+  border-style: dashed;
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dshCaseThumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.dshInspirationHint {
+  font-size: 10px;
+  color: var(--ui-text-quaternary);
+  text-align: center;
 }

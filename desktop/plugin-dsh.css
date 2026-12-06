@@ -1,12 +1,13 @@
-/* DSH-faithful studio surface.
+/* Studio surface: layout only.
  *
- * Hand-written (not generated): the upstream panel.module.css describes the DSH
- * shell, but the real studio screenshots put the parameter column on the LEFT
- * (305px), results in the CENTRE and the history rail on the RIGHT (235px) —
- * a three-column workbench, not the two-column split the stylesheet implies.
- * Colours come from the app's --ui-* tokens so the surface follows the theme;
- * the only non-token value is the inverted generate button, which is derived
- * from --ui-text-primary so it stays black-on-white / white-on-black. */
+ * Everything inside these columns is now an SDK component (`SegmentedControl`,
+ * `Select`, `Button`, `Textarea`, `ScrollArea`, `Skeleton`, `EmptyState`), so
+ * this sheet no longer draws controls: it positions the four lanes and keeps
+ * the few classes the result board still asks for (`.dshTool`, `.dshError`).
+ * Colours come from the app's --ui-* tokens; there is no hardcoded colour left
+ * in this file. The panel paints no background of its own — panes already sit
+ * on the app's editor background.
+ */
 
 .ig-root.dsh {
   display: flex;
@@ -77,117 +78,15 @@
 
 /* ── left: parameters ───────────────────────────────────────────────────── */
 
+/* Scrolling belongs to the ScrollArea inside; the column only pads and rules. */
 .dshConfig {
   gap: 12px;
   padding: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
   border-right: 1px solid var(--ui-stroke-secondary);
 }
 
-.dshConfig > * {
-  flex: none;
-}
-
-.dshField {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dshLabel {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ui-text-secondary);
-}
-
-.dshHint {
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--ui-text-quaternary);
-}
-
-.dshChips {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.dshChip {
-  height: 28px;
-  padding: 0 6px;
-  overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ui-text-secondary);
-  font: inherit;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.dshChip:hover:not(:disabled) {
-  background: var(--ui-bg-tertiary);
-  color: var(--ui-text-primary);
-}
-
-.dshChip[data-active] {
-  border-color: var(--ui-stroke-secondary);
-  background: var(--ui-bg-secondary);
-  color: var(--ui-text-primary);
-  font-weight: 500;
-}
-
-.dshChip:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.dshPromptBox {
-  position: relative;
-}
-
-.dshPrompt {
-  display: block;
-  width: 100%;
-  min-height: 128px;
-  padding: 10px 12px 22px;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 10px;
-  outline: none;
-  /* A text field needs a surface you can see. `--ui-bg-primary` is a tint meant
-     to sit ON a surface (the redesign drives its accent mix to 0%, leaving it
-     almost fully transparent); `--ui-bg-card` is the shell's real card surface. */
-  background: var(--ui-bg-card);
-  color: var(--ui-text-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  resize: vertical;
-}
-
-.dshPrompt:focus {
-  border-color: var(--ui-accent);
-}
-
-.dshPromptCount {
-  position: absolute;
-  right: 10px;
-  bottom: 6px;
-  font-size: 11px;
-  color: var(--ui-text-quaternary);
-  pointer-events: none;
-}
-
-.dshPromptTools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
+/* Board-local actions (cancel / retry in the result toolbar). Left here because
+   the board's DOM is the result-sheet contract, not a parameter control. */
 .dshTool {
   padding: 3px 7px;
   border: 1px solid var(--ui-stroke-secondary);
@@ -207,44 +106,6 @@
 .dshTool:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-/* DSH's primary action is a near-black block with white text. It stays a fixed
-   pair (not token-derived) because --ui-bg-primary carries alpha and would make
-   the label translucent; in dark themes the stroke keeps the block readable. */
-.dshGenerate {
-  width: 100%;
-  height: 36px;
-  border: 1px solid var(--ui-stroke-primary);
-  border-radius: 10px;
-  background: #14161a;
-  color: #fff;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dshGenerate:hover:not(:disabled) {
-  opacity: 0.88;
-}
-
-.dshGenerate:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.dshCancel {
-  width: 100%;
-  height: 30px;
-  margin-top: 6px;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ui-text-secondary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
 }
 
 .dshError {
@@ -268,104 +129,13 @@
   overflow: hidden;
 }
 
-.dshCenterHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--ui-text-tertiary);
-}
-
 /* ── right: history rail ────────────────────────────────────────────────── */
 
+/* The rail's list is a ScrollArea now, so the column itself does not scroll. */
 .dshRail {
   gap: 8px;
   padding: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
   border-left: 1px solid var(--ui-stroke-secondary);
-}
-
-.dshRailHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ui-text-primary);
-}
-
-.dshRailHead .dshTool {
-  margin-left: auto;
-}
-
-.dshRailItem {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 8px;
-  padding: 7px;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 10px;
-  background: var(--ui-bg-primary);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.dshRailItem:hover {
-  border-color: var(--ui-stroke-primary);
-  background: var(--ui-bg-tertiary);
-}
-
-.dshRailThumb {
-  width: 48px;
-  height: 48px;
-  border-radius: 7px;
-  object-fit: cover;
-  background: var(--ui-bg-tertiary);
-}
-
-.dshRailThumbEmpty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 7px;
-  background: var(--ui-bg-tertiary);
-  color: var(--ui-text-quaternary);
-  font-size: 10px;
-}
-
-.dshRailText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.dshRailTitle {
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--ui-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dshRailMeta {
-  overflow: hidden;
-  font-size: 11px;
-  color: var(--ui-text-quaternary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dshRailEmpty {
-  padding: 10px 2px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--ui-text-quaternary);
 }
 
 /* ── result board: local adjustments on top of the ported sheet ──────────── */
@@ -411,64 +181,10 @@
 
 /* ── inspiration grid (DSH 「灵感案例」) ──────────────────────────────────── */
 
+/* Lane padding/divider only — the cards and the grid are utilities + Skeleton. */
 .dshInspiration {
   gap: 8px;
   padding: 12px 12px 12px 0;
   border-right: 1px solid var(--ui-stroke-secondary);
   overflow: hidden;
-}
-
-.dshInspirationHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ui-text-secondary);
-}
-
-.dshCaseGrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  flex: 1;
-  min-height: 0;
-  gap: 6px;
-}
-
-.dshCaseCard {
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 6px;
-  background: var(--ui-bg-tertiary);
-  cursor: pointer;
-}
-
-.dshCaseCard:hover {
-  border-color: var(--ui-accent);
-}
-
-.dshCaseCard[data-empty] {
-  border-style: dashed;
-  opacity: 0.5;
-  cursor: default;
-}
-
-.dshCaseThumb {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  object-fit: cover;
-}
-
-.dshInspirationHint {
-  font-size: 10px;
-  color: var(--ui-text-quaternary);
-  text-align: center;
 }

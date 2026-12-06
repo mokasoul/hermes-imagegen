@@ -20,6 +20,7 @@ import {
   GlyphSpinner,
   Input,
   PALETTE_AREA,
+  ScrollArea,
   SegmentedControl,
   Select,
   SelectContent,
@@ -27,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
   Separator,
+  Skeleton,
   Switch,
   Textarea,
   Tip,
@@ -1289,41 +1291,38 @@ function ReferenceStrip() {
 
 // ── DSH-faithful studio chrome ─────────────────────────────────────────────
 
-function DshChip({ active, children, disabled, onClick }) {
-  return jsx('button', {
-    className: 'dshChip',
-    disabled: Boolean(disabled),
-    onClick,
-    type: 'button',
-    ...(active ? { 'data-active': '' } : {}),
-    children
-  })
+/** Full-width body for a `ScrollArea`.
+ *
+ * Radix puts a `display: table` box between the scroll viewport and whatever
+ * children a ScrollArea is given, so a flex/grid container used as the direct
+ * child gets blockified and its columns collapse. This wrapper adds the one
+ * plain block in between — pass the real layout classes to it. */
+function ScrollBody({ className, children }) {
+  return jsx('div', { children: jsx('div', { className, children }) })
 }
 
-function DshChipGrid({ label, options, value, onSelect, hint }) {
+/** A labelled parameter field: caption, one control, optional hint.
+ *
+ * Layout only — the control itself is always an SDK component (`Select`,
+ * `SegmentedControl`, `Textarea`…), so the field needs no hand-written chrome. */
+function ParamField({ label, hint, children }) {
   return jsxs('div', {
-    className: 'dshField',
+    className: 'flex flex-col gap-1.5',
     children: [
-      jsx('span', { className: 'dshLabel', children: label }),
-      jsx('div', {
-        className: 'dshChips',
-        children: options.map(option =>
-          jsx(
-            DshChip,
-            {
-              active: String(option.id) === String(value),
-              onClick: () => onSelect(option.id),
-              children: option.label
-            },
-            String(option.id)
-          )
-        )
+      jsx('span', {
+        className: 'text-[0.6875rem] font-semibold text-(--ui-text-secondary)',
+        children: label
       }),
-      hint ? jsx('span', { className: 'dshHint', children: hint }) : null
+      jsx('div', { className: 'flex flex-col gap-1.5', children }),
+      hint
+        ? jsx('span', { className: 'text-[0.625rem] leading-snug text-(--ui-text-quaternary)', children: hint })
+        : null
     ]
   })
 }
 
+/** One history record in the rail: native skeleton while the thumb loads,
+ * token-coloured utilities for the card itself (no bespoke stylesheet). */
 function StudioRailItem({ record, onOpen }) {
   const first = (record.images && record.images[0]) || null
   const query = useQuery({
@@ -1333,25 +1332,44 @@ function StudioRailItem({ record, onOpen }) {
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000
   })
-  const thumb = first && query.data && query.data.data_url
-    ? jsx('img', { alt: '', className: 'dshRailThumb', decoding: 'async', loading: 'lazy', src: query.data.data_url })
-    : jsx('div', { className: 'dshRailThumbEmpty', children: '—' })
+
+  let thumb = jsx('div', { className: 'grid size-12 place-items-center rounded-md bg-(--ui-bg-tertiary) text-[0.625rem] text-(--ui-text-quaternary)', children: '—' })
+  if (first && query.isPending) {
+    thumb = jsx(Skeleton, { className: 'size-12 rounded-md' })
+  } else if (query.data && query.data.data_url) {
+    thumb = jsx('img', { alt: '', className: 'size-12 rounded-md bg-(--ui-bg-tertiary) object-cover', decoding: 'async', loading: 'lazy', src: query.data.data_url })
+  }
 
   return jsxs('button', {
-    className: 'dshRailItem',
+    className:
+      'grid grid-cols-[48px_minmax(0,1fr)] items-center gap-2 rounded-md border border-(--ui-stroke-secondary) p-1.5 text-left hover:border-(--ui-stroke-primary) hover:bg-(--ui-bg-tertiary)',
     onClick: () => onOpen(record),
     type: 'button',
     children: [
       thumb,
       jsxs('span', {
-        className: 'dshRailText',
+        className: 'flex min-w-0 flex-col gap-0.5',
         children: [
-          jsx('span', { className: 'dshRailTitle', children: record.prompt || '无提示词' }),
+          jsx('span', { className: 'truncate text-xs text-(--ui-text-primary)', children: record.prompt || '无提示词' }),
           jsx('span', {
-            className: 'dshRailMeta',
+            className: 'truncate text-[0.625rem] text-(--ui-text-quaternary)',
             children: `${record.mode === 'edit' ? '图生图' : '文生图'} · ${formatStamp(record.created_at)}`
           })
         ]
+      })
+    ]
+  })
+}
+
+/** Rail placeholder rows — same shape as a loaded row, so nothing jumps. */
+function RailSkeleton() {
+  return jsxs('div', {
+    className: 'grid grid-cols-[48px_minmax(0,1fr)] items-center gap-2 rounded-md border border-(--ui-stroke-secondary) p-1.5',
+    children: [
+      jsx(Skeleton, { className: 'size-12 rounded-md' }),
+      jsxs('div', {
+        className: 'flex min-w-0 flex-1 flex-col gap-1',
+        children: [jsx(Skeleton, { className: 'h-2 w-full' }), jsx(Skeleton, { className: 'h-2 w-24' })]
       })
     ]
   })
@@ -1365,29 +1383,44 @@ function StudioRail({ onOpen }) {
   })
   const records = (query.data && query.data.items) || []
 
+  let body = jsx(EmptyState, {
+    className: 'min-h-0 py-6',
+    description: '生成后会自动出现在这里。',
+    title: '还没有记录'
+  })
+  if (query.isPending) {
+    body = jsxs('div', {
+      className: 'flex flex-col gap-2',
+      children: [0, 1, 2].map(index => jsx(RailSkeleton, {}, `rail-skeleton-${index}`))
+    })
+  } else if (records.length > 0) {
+    body = jsx(ScrollArea, {
+      className: 'min-h-0 flex-1',
+      children: jsx(ScrollBody, {
+        className: 'flex flex-col gap-2 pr-1',
+        children: records.map(record => jsx(StudioRailItem, { onOpen, record }, record.id))
+      })
+    })
+  }
+
   return jsxs('aside', {
     className: 'dshCol dshRail',
     children: [
       jsxs('div', {
-        className: 'dshRailHead',
+        className: 'flex items-center gap-2 text-xs font-semibold text-(--ui-text-primary)',
         children: [
           jsx('span', { children: '历史记录' }),
-          jsx('button', {
-            className: 'dshTool',
+          jsx('span', { className: 'flex-1' }),
+          jsx(Button, {
+            disabled: query.isFetching,
             onClick: () => query.refetch(),
-            type: 'button',
+            size: 'xs',
+            variant: 'ghost',
             children: '刷新'
           })
         ]
       }),
-      records.length === 0
-        ? jsx('div', {
-            className: 'dshRailEmpty',
-            children: query.isPending ? '读取中…' : '还没有记录。生成后会自动出现在这里。'
-          })
-        : records.map(record =>
-            jsx(StudioRailItem, { onOpen, record }, record.id)
-          )
+      body
     ]
   })
 }
@@ -1512,162 +1545,210 @@ function StudioView() {
           jsxs('div', {
             className: 'dshCol dshConfig',
             children: [
-              jsx(SegmentedControl, {
-                onChange: mode => patchDraft({ mode }),
-                options: MODES,
-                value: draft.mode
-              }),
-              jsxs('div', {
-                className: 'dshPromptBox',
-                children: [
-                  jsx('textarea', {
-                    className: 'dshPrompt',
-                    maxLength: 2000,
-                    onChange: event => patchDraft({ prompt: event.target.value }),
-                    onPaste: event => {
-                      const files = Array.from(event.clipboardData?.files || [])
-                      if (files.length > 0 && draft.mode === 'edit') {
-                        event.preventDefault()
-                        addReferenceFiles(files, $references.get()).then(added => {
-                          if (added.length > 0) $references.set([...$references.get(), ...added])
+              jsx(ScrollArea, {
+                className: 'min-h-0 flex-1',
+                children: jsxs(ScrollBody, {
+                  className: 'flex flex-col gap-3 pr-1',
+                  children: [
+                    jsx(SegmentedControl, {
+                      className: 'w-full',
+                      onChange: mode => patchDraft({ mode }),
+                      options: MODES,
+                      value: draft.mode
+                    }),
+                    jsxs('div', {
+                      className: 'flex flex-col gap-1',
+                      children: [
+                        jsx(Textarea, {
+                          className: 'min-h-[128px]',
+                          maxLength: 2000,
+                          onChange: event => patchDraft({ prompt: event.target.value }),
+                          onPaste: event => {
+                            const files = Array.from(event.clipboardData?.files || [])
+                            if (files.length > 0 && draft.mode === 'edit') {
+                              event.preventDefault()
+                              addReferenceFiles(files, $references.get()).then(added => {
+                                if (added.length > 0) $references.set([...$references.get(), ...added])
+                              })
+                            }
+                          },
+                          placeholder: draft.mode === 'edit' ? '描述要怎么改这张图…' : '描述你想要的画面…',
+                          value: draft.prompt
+                        }),
+                        jsx('div', {
+                          className: 'flex justify-end',
+                          children: jsx('span', {
+                            className: 'text-[0.625rem] text-(--ui-text-quaternary)',
+                            children: `${draft.prompt.length}/2000`
+                          })
                         })
-                      }
-                    },
-                    placeholder: draft.mode === 'edit' ? '描述要怎么改这张图…' : '描述你想要的画面…',
-                    value: draft.prompt
-                  }),
-                  jsx('span', {
-                    className: 'dshPromptCount',
-                    children: `${draft.prompt.length}/2000`
-                  })
-                ]
-              }),
-              jsxs('div', {
-                className: 'dshPromptTools',
-                children: [
-                  jsx(Select, {
-                    value: draft.promptModel || '__auto__',
-                    onValueChange: value => patchDraft({ promptModel: value === '__auto__' ? '' : value }),
-                    children: [
-                      jsx(SelectTrigger, { className: 'h-7 w-[120px] text-[0.6875rem]', children: jsx(SelectValue, { placeholder: '提示词模型' }) }),
-                      jsx(SelectContent, {
+                      ]
+                    }),
+                    jsxs('div', {
+                      className: 'flex flex-wrap items-center gap-1',
+                      children: [
+                        jsx(Select, {
+                          value: draft.promptModel || '__auto__',
+                          onValueChange: value => patchDraft({ promptModel: value === '__auto__' ? '' : value }),
+                          children: [
+                            jsx(SelectTrigger, { className: 'h-7 w-[120px]', size: 'xs', children: jsx(SelectValue, { placeholder: '提示词模型' }) }),
+                            jsx(SelectContent, {
+                              children: [
+                                jsx(SelectItem, { value: '__auto__', children: '自动' }),
+                                ...promptModels.map(model => jsx(SelectItem, { value: model, children: model }, model))
+                              ]
+                            })
+                          ]
+                        }),
+                        jsx(Tip, {
+                          label: '用渠道里的文本模型把提示词扩写得更具体（温度 0.7）',
+                          children: jsx(Button, {
+                            disabled: Boolean(promptBusy),
+                            onClick: () => promptAction('enhance'),
+                            size: 'xs',
+                            variant: 'ghost',
+                            children: promptBusy === 'enhance' ? '增强中…' : '增强'
+                          })
+                        }),
+                        jsx(Tip, {
+                          label: '保持用途与事实不变，润色措辞、补视觉细节（温度 0.35）',
+                          children: jsx(Button, {
+                            disabled: Boolean(promptBusy),
+                            onClick: () => promptAction('polish'),
+                            size: 'xs',
+                            variant: 'ghost',
+                            children: promptBusy === 'polish' ? '润色中…' : '润色'
+                          })
+                        }),
+                        jsx(Tip, {
+                          label: '读参考图反推一段能复现它的提示词（需要至少一张参考图）',
+                          children: jsx(Button, {
+                            disabled: Boolean(promptBusy) || references.length === 0,
+                            onClick: () => promptAction('reverse'),
+                            size: 'xs',
+                            variant: 'ghost',
+                            children: promptBusy === 'reverse' ? '反推中…' : '反推'
+                          })
+                        })
+                      ]
+                    }),
+                    promptError
+                      ? jsx('span', { className: 'text-[0.6875rem] leading-snug text-(--ui-danger)', children: promptError })
+                      : null,
+                    draft.mode === 'edit' ? jsx(ReferenceStrip, {}) : null,
+                    jsx(Separator, {}),
+                    jsx(ParamField, {
+                      label: '尺寸',
+                      children: jsx(Select, {
+                        onValueChange: size => patchDraft({ size }),
+                        value: draft.size,
                         children: [
-                          jsx(SelectItem, { value: '__auto__', children: '自动' }),
-                          ...promptModels.map(model => jsx(SelectItem, { value: model, children: model }, model))
-                        ]
-                      })
-                    ]
-                  }),
-                  jsx(Tip, {
-                    label: '用渠道里的文本模型把提示词扩写得更具体（温度 0.7）',
-                    children: jsx('button', {
-                      className: 'dshTool',
-                      disabled: Boolean(promptBusy),
-                      onClick: () => promptAction('enhance'),
-                      type: 'button',
-                      children: promptBusy === 'enhance' ? '增强中…' : '增强'
-                    })
-                  }),
-                  jsx(Tip, {
-                    label: '保持用途与事实不变，润色措辞、补视觉细节（温度 0.35）',
-                    children: jsx('button', {
-                      className: 'dshTool',
-                      disabled: Boolean(promptBusy),
-                      onClick: () => promptAction('polish'),
-                      type: 'button',
-                      children: promptBusy === 'polish' ? '润色中…' : '润色'
-                    })
-                  }),
-                  jsx(Tip, {
-                    label: '读参考图反推一段能复现它的提示词（需要至少一张参考图）',
-                    children: jsx('button', {
-                      className: 'dshTool',
-                      disabled: Boolean(promptBusy) || references.length === 0,
-                      onClick: () => promptAction('reverse'),
-                      type: 'button',
-                      children: promptBusy === 'reverse' ? '反推中…' : '反推'
-                    })
-                  })
-                ]
-              }),
-              promptError ? jsx('div', { className: 'dshError', children: promptError }) : null,
-              draft.mode === 'edit' ? jsx(ReferenceStrip, {}) : null,
-              jsx(DshChipGrid, {
-                label: '尺寸',
-                onSelect: size => patchDraft({ size }),
-                options: ratioOptions,
-                value: draft.size
-              }),
-              jsx(DshChipGrid, {
-                label: '清晰度',
-                onSelect: quality => patchDraft({ quality }),
-                options: QUALITIES,
-                value: draft.quality
-              }),
-              jsx(DshChipGrid, {
-                label: '生成数量',
-                onSelect: value => patchDraft({ n: Number(value) }),
-                options: COUNTS,
-                value: String(draft.n)
-              }),
-              jsxs('div', {
-                className: 'dshField',
-                children: [
-                  jsx('span', { className: 'dshLabel', children: '模型' }),
-                  jsx(Select, {
-                    value: channel ? channel.id : '',
-                    onValueChange: id => {
-                      const next = channels.find(item => item.id === id)
-                      patchDraft({ channelId: id, model: next ? next.default_model || (next.models || [])[0] || '' : '' })
-                    },
-                    children: [
-                      jsx(SelectTrigger, { className: 'h-9 w-full text-xs', children: jsx(SelectValue, { placeholder: '选择渠道' }) }),
-                      jsx(SelectContent, {
-                        children: channels.map(item =>
-                          jsx(SelectItem, { value: item.id, children: item.name || item.id }, item.id)
-                        )
-                      })
-                    ]
-                  }),
-                  models.length > 0
-                    ? jsx(Select, {
-                        value: draft.model,
-                        onValueChange: model => patchDraft({ model }),
-                        children: [
-                          jsx(SelectTrigger, { className: 'h-9 w-full text-xs', children: jsx(SelectValue, { placeholder: '选择模型' }) }),
+                          jsx(SelectTrigger, { className: 'h-8 w-full', children: jsx(SelectValue, { placeholder: '选择尺寸' }) }),
                           jsx(SelectContent, {
-                            children: models.map(model => jsx(SelectItem, { value: model, children: model }, model))
+                            children: ratioOptions.map(option =>
+                              jsx(SelectItem, { value: option.id, children: option.label }, option.id)
+                            )
                           })
                         ]
                       })
-                    : jsxs('span', {
-                        className: 'dshHint',
+                    }),
+                    jsx(ParamField, {
+                      label: '清晰度',
+                      children: jsx(SegmentedControl, {
+                        className: 'w-full',
+                        onChange: quality => patchDraft({ quality }),
+                        options: QUALITIES,
+                        value: draft.quality
+                      })
+                    }),
+                    jsx(ParamField, {
+                      label: '生成数量',
+                      children: jsx(SegmentedControl, {
+                        className: 'w-full',
+                        onChange: value => patchDraft({ n: Number(value) }),
+                        options: COUNTS,
+                        value: String(draft.n)
+                      })
+                    }),
+                    jsx(ParamField, {
+                      label: '渠道与模型',
+                      children: jsxs('div', {
+                        className: 'flex flex-col gap-1.5',
                         children: [
-                          channel ? '这个渠道还没有模型：' : '先选一个渠道',
-                          channel
-                            ? jsx('button', {
-                                className: 'dshTool',
-                                disabled: detecting,
-                                onClick: detectModels,
-                                type: 'button',
-                                children: detecting ? '检测中…' : '检测模型'
+                          jsx(Select, {
+                            value: channel ? channel.id : '',
+                            onValueChange: id => {
+                              const next = channels.find(item => item.id === id)
+                              patchDraft({ channelId: id, model: next ? next.default_model || (next.models || [])[0] || '' : '' })
+                            },
+                            children: [
+                              jsx(SelectTrigger, { className: 'h-8 w-full', children: jsx(SelectValue, { placeholder: '选择渠道' }) }),
+                              jsx(SelectContent, {
+                                children: channels.map(item =>
+                                  jsx(SelectItem, { value: item.id, children: item.name || item.id }, item.id)
+                                )
                               })
-                            : null
+                            ]
+                          }),
+                          models.length > 0
+                            ? jsx(Select, {
+                                value: draft.model,
+                                onValueChange: model => patchDraft({ model }),
+                                children: [
+                                  jsx(SelectTrigger, { className: 'h-8 w-full', children: jsx(SelectValue, { placeholder: '选择模型' }) }),
+                                  jsx(SelectContent, {
+                                    children: models.map(model => jsx(SelectItem, { value: model, children: model }, model))
+                                  })
+                                ]
+                              })
+                            : jsxs('div', {
+                                className: 'flex flex-wrap items-center gap-1',
+                                children: [
+                                  jsx('span', {
+                                    className: 'text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
+                                    children: channel ? '这个渠道还没有模型' : '先选一个渠道'
+                                  }),
+                                  channel
+                                    ? jsx(Button, {
+                                        disabled: detecting,
+                                        onClick: detectModels,
+                                        size: 'xs',
+                                        variant: 'ghost',
+                                        children: detecting ? '检测中…' : '检测模型'
+                                      })
+                                    : null
+                                ]
+                              })
                         ]
                       })
+                    })
+                  ]
+                })
+              }),
+              jsxs('div', {
+                className: 'flex flex-col gap-2',
+                children: [
+                  error
+                    ? jsx('span', { className: 'text-[0.6875rem] leading-snug text-(--ui-danger)', children: error })
+                    : null,
+                  jsx(Button, {
+                    className: 'h-9 w-full',
+                    disabled: running || !draft.prompt.trim(),
+                    onClick: startJob,
+                    size: 'lg',
+                    children: running ? '生成中…' : '开始生成'
+                  }),
+                  running
+                    ? jsx(Button, {
+                        className: 'w-full',
+                        onClick: cancelJob,
+                        size: 'sm',
+                        variant: 'outline',
+                        children: '取消'
+                      })
+                    : null
                 ]
-              }),
-              error ? jsx('div', { className: 'dshError', children: error }) : null,
-              jsx('button', {
-                className: 'dshGenerate',
-                disabled: running || !draft.prompt.trim(),
-                onClick: startJob,
-                type: 'button',
-                children: running ? '生成中…' : '开始生成'
-              }),
-              running
-                ? jsx('button', { className: 'dshCancel', onClick: cancelJob, type: 'button', children: '取消' })
-                : null
+              })
             ]
           }),
 
@@ -2597,37 +2678,58 @@ function InspirationPanel() {
       item
         ? jsx('button', {
             'aria-label': item.title || item.id,
-            className: 'dshCaseCard',
+            className:
+              'aspect-[4/3] w-full overflow-hidden rounded-md border border-(--ui-stroke-secondary) bg-(--ui-bg-tertiary) p-0 hover:border-(--ui-accent)',
             onClick: () => useCase(item),
             title: item.title || item.prompt || item.id,
             type: 'button',
-            children: jsx(TemplateThumb, { caseId: item.id, className: 'dshCaseThumb', source })
+            children: jsx(TemplateThumb, { caseId: item.id, className: 'h-full w-full object-cover', source })
           }, `${item.id ?? index}`)
-        : jsx('div', { className: 'dshCaseCard', 'data-empty': '' }, `empty-${index}`)
+        : jsx('div', {
+            className: 'aspect-[4/3] w-full rounded-md border border-dashed border-(--ui-stroke-secondary)',
+            'data-empty': ''
+          }, `empty-${index}`)
     )
+  }
+
+  // Loading and empty are SDK components; the grid is plain layout over tokens.
+  let body = jsx('div', {
+    className: 'grid grid-cols-[repeat(4,minmax(0,1fr))] gap-1.5',
+    'data-count': String(items.length),
+    children: cards
+  })
+  if (list.isPending) {
+    body = jsx('div', {
+      className: 'grid grid-cols-[repeat(4,minmax(0,1fr))] gap-1.5',
+      children: Array.from({ length: INSPIRATION_ROWS }, (unused, index) =>
+        jsx(Skeleton, { className: 'aspect-[4/3] w-full rounded-md' }, `inspiration-skeleton-${index}`)
+      )
+    })
+  } else if (items.length === 0) {
+    body = jsx(EmptyState, { className: 'min-h-0 py-6', description: '案例库为空。', title: '没有案例' })
   }
 
   return jsxs('div', {
     className: 'dshCol dshInspiration',
     children: [
       jsxs('div', {
-        className: 'dshInspirationHead',
+        className: 'flex items-center justify-between gap-2',
         children: [
-          jsx('span', { children: '灵感案例' }),
-          jsx('button', {
-            className: 'dshTool',
+          jsx('span', { className: 'text-[0.6875rem] font-medium text-(--ui-text-secondary)', children: '灵感案例' }),
+          jsx(Button, {
             disabled: list.isPending || total === 0,
             onClick: shuffle,
-            type: 'button',
+            size: 'xs',
+            variant: 'ghost',
             children: '随机'
           })
         ]
       }),
-      jsx('div', { className: 'dshCaseGrid', 'data-count': String(items.length), children: cards }),
+      jsx(ScrollArea, { className: 'min-h-0 flex-1', children: jsx(ScrollBody, { children: body }) }),
       list.error
-        ? jsx('span', { className: 'dshInspirationHint', children: errorText(list.error) })
+        ? jsx('span', { className: 'text-center text-[0.625rem] text-(--ui-danger)', children: errorText(list.error) })
         : jsx('span', {
-            className: 'dshInspirationHint',
+            className: 'text-center text-[0.625rem] text-(--ui-text-quaternary)',
             children: total > 0 ? `${offset + 1}–${Math.min(offset + items.length, total)} / ${total}` : '案例库为空'
           })
     ]

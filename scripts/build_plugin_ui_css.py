@@ -60,6 +60,10 @@ def render(token: str) -> str | None:
             body = render(base)
             if body is None:
                 return None
+            # The marker carries its own colon, and the caller strips exactly it:
+            # slicing "@hover" (one char short) used to leave a leading ":" in
+            # every declaration (`{ :color: … }`), which the parser drops — so
+            # each hover:* utility compiled to an empty rule.
             marker = f"@{prefix}"
             return f"{marker}{body}"
 
@@ -290,11 +294,11 @@ def main() -> int:
             else:
                 unknown.append(token)
             continue
-        if body.startswith("@group-hover"):
-            decls = body[len("@group-hover"):]
+        if body.startswith("@group-hover:"):
+            decls = body[len("@group-hover:"):]
             selector = f".ig-root .group:hover .{escape_class(token)}"
-        elif body.startswith("@hover"):
-            decls = body[len("@hover"):]
+        elif body.startswith("@hover:"):
+            decls = body[len("@hover:"):]
             selector = f".ig-root .{escape_class(token)}:hover"
         else:
             decls = body

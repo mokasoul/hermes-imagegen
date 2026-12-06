@@ -102,6 +102,27 @@ export MY_IMAGE_API_KEY=sk-…
 python scripts/live_check.py    # 建渠道 → 检测模型 → 生成一张 → 取图 → 查历史
 ```
 
+### 开发期分支约定
+
+`main` 只接受已验证的批次，日常改动全部提交到 `dev`：
+
+```bash
+git checkout dev                 # 一次性
+git push origin dev              # 每批改动
+git tag -a vX.Y.Z -m "…"         # 里程碑，可回退
+```
+
+安装副本跟着 `dev` 走（`hermes plugins update` 执行的是 `git pull --ff-only`，跟随当前分支的
+upstream；**tag 上是 detached HEAD，pull 会直接失败，所以本地更新只能跟分支，tag 只作里程碑标记**）：
+
+```bash
+cd ~/.hermes/plugins/hermes-imagegen
+git fetch origin dev:dev && git checkout dev && git branch -u origin/dev
+```
+
+攒够一个批次再开 PR：`gh pr create --base main --head dev`。合并后把 `dev` 对齐 main
+（`git checkout dev && git reset --hard origin/main`），继续下一批。
+
 本地联调：把 checkout 软链进插件目录（`linked` 开发模式，保存即热重载，无需 Rescan）：
 
 ```bash

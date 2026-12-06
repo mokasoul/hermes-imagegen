@@ -115,6 +115,10 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+.ig-root .font-semibold {
+  font-weight: 600;
+}
+
 .ig-root .gap-0\.5 {
   gap: 2px;
 }
@@ -131,8 +135,20 @@
   gap: 8px;
 }
 
+.ig-root .gap-3 {
+  gap: 12px;
+}
+
 .ig-root .grid {
   display: grid;
+}
+
+.ig-root .grid-cols-\[48px_minmax\(0,1fr\)\] {
+  grid-template-columns: 48px minmax(0,1fr);
+}
+
+.ig-root .grid-cols-\[repeat\(4,minmax\(0,1fr\)\)\] {
+  grid-template-columns: repeat(4,minmax(0,1fr));
 }
 
 .ig-root .grid-cols-\[repeat\(auto-fill,minmax\(200px,1fr\)\)\] {
@@ -152,11 +168,15 @@
 }
 
 .ig-root .group:hover .group-hover\:block {
-  :display: block;
+  display: block;
 }
 
 .ig-root .h-16 {
   height: 64px;
+}
+
+.ig-root .h-2 {
+  height: 8px;
 }
 
 .ig-root .h-20 {
@@ -199,16 +219,28 @@
   display: none;
 }
 
+.ig-root .hover\:bg-\(--ui-bg-tertiary\):hover {
+  background-color: var(--ui-bg-tertiary);
+}
+
+.ig-root .hover\:border-\(--ui-accent\):hover {
+  border-color: var(--ui-accent);
+}
+
+.ig-root .hover\:border-\(--ui-stroke-primary\):hover {
+  border-color: var(--ui-stroke-primary);
+}
+
 .ig-root .hover\:text-\(--ui-danger\):hover {
-  :color: var(--ui-danger);
+  color: var(--ui-danger);
 }
 
 .ig-root .hover\:text-foreground:hover {
-  :color: var(--ui-text-primary);
+  color: var(--ui-text-primary);
 }
 
 .ig-root .hover\:underline:hover {
-  :text-decoration: underline;
+  text-decoration: underline;
 }
 
 .ig-root .inset-0 {
@@ -229,6 +261,14 @@
 
 .ig-root .justify-center {
   justify-content: center;
+}
+
+.ig-root .justify-end {
+  justify-content: flex-end;
+}
+
+.ig-root .leading-snug {
+  line-height: 1.375;
 }
 
 .ig-root .line-clamp-1 {
@@ -257,6 +297,10 @@
 
 .ig-root .min-h-0 {
   min-height: 0;
+}
+
+.ig-root .min-h-\[128px\] {
+  min-height: 128px;
 }
 
 .ig-root .min-w-0 {
@@ -301,6 +345,10 @@
 
 .ig-root .overflow-y-auto {
   overflow-y: auto;
+}
+
+.ig-root .p-0 {
+  padding: 0px;
 }
 
 .ig-root .p-1\.5 {
@@ -371,6 +419,10 @@
   padding-block: 12px;
 }
 
+.ig-root .py-6 {
+  padding-block: 24px;
+}
+
 .ig-root .relative {
   position: relative;
 }
@@ -399,12 +451,20 @@
   border-radius: 6px;
 }
 
+.ig-root .rounded-md {
+  border-radius: 6px;
+}
+
 .ig-root .select-none {
   user-select: none;
 }
 
 .ig-root .shrink-0 {
   flex-shrink: 0;
+}
+
+.ig-root .size-12 {
+  width: 48px; height: 48px;
 }
 
 .ig-root .text-\(--ui-accent\) {
@@ -415,8 +475,16 @@
   color: var(--ui-danger);
 }
 
+.ig-root .text-\(--ui-text-primary\) {
+  color: var(--ui-text-primary);
+}
+
 .ig-root .text-\(--ui-text-quaternary\) {
   color: var(--ui-text-quaternary);
+}
+
+.ig-root .text-\(--ui-text-secondary\) {
+  color: var(--ui-text-secondary);
 }
 
 .ig-root .text-\(--ui-text-tertiary\) {
@@ -437,6 +505,10 @@
 
 .ig-root .text-\[10px\] {
   font-size: 10px;
+}
+
+.ig-root .text-center {
+  text-align: center;
 }
 
 .ig-root .text-left {
@@ -469,6 +541,10 @@
 
 .ig-root .w-16 {
   width: 64px;
+}
+
+.ig-root .w-24 {
+  width: 96px;
 }
 
 .ig-root .w-8 {

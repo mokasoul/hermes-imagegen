@@ -53,19 +53,15 @@
 .dshStudio {
   display: grid;
   flex: 1;
-  /* parameters | inspiration grid | result board | history rail — DSH keeps the
-     case grid right beside the prompt column, so it gets its own narrow lane. */
-  grid-template-columns: 305px 258px minmax(0, 1fr) 235px;
+  /* parameters | image area | history rail. The image area is one slot: the case
+     grid before a run, the result board after it (DSH's shape, not two columns). */
+  grid-template-columns: 305px minmax(0, 1fr) 240px;
   min-height: 0;
 }
 
 @media (max-width: 1180px) {
   .dshStudio {
-    grid-template-columns: 285px 0 minmax(0, 1fr) 215px;
-  }
-
-  .dshInspiration {
-    display: none;
+    grid-template-columns: 285px minmax(0, 1fr) 215px;
   }
 }
 
@@ -125,12 +121,22 @@
   padding: 12px 16px;
 }
 
-/* The result board fills the centre column and owns its own scrolling. */
+/* The image slot owns its own scrolling and fills the column. Whatever fills it
+   (case grid before a run, result board after) must stretch: a flex item defaults
+   to content width, which left the case grid 400px wide inside a 600px column. */
 .dshCenterBody {
   display: flex;
   flex: 1;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+.dshCenterBody > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* ── right: history rail ────────────────────────────────────────────────── */
@@ -187,12 +193,12 @@
 
 /* ── inspiration grid (DSH 「灵感案例」) ──────────────────────────────────── */
 
+/* The image area's "no results yet" state: the case grid owns the whole slot. */
 .dshInspiration {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 8px;
-  padding: 12px 12px 12px 0;
-  border-right: 1px solid var(--ui-stroke-secondary);
+  padding: 12px 16px;
   overflow: hidden;
 }
 

@@ -239,7 +239,18 @@ async function cancelJob() {
 
 function useJobPolling() {
   const job = useValue($job)
+  const queryClient = useQueryClient()
   const jobId = job && isRunning(job) ? job.id : ''
+  const finishedId = job && job.id && !isRunning(job) ? job.id : ''
+
+  // A finished job adds a row to /history. Nothing else refetches that query, so
+  // the rail kept showing pre-run records until it was refreshed by hand.
+  useEffect(() => {
+    if (!finishedId) return
+    queryClient.invalidateQueries({ queryKey: ['hermes-imagegen', 'history-rail'] })
+    queryClient.invalidateQueries({ queryKey: ['hermes-imagegen', 'history'] })
+  }, [finishedId, queryClient])
+
   useEffect(() => {
     if (!jobId) return undefined
     return api.setInterval(async () => {
@@ -978,6 +989,16 @@ function ResultBoard() {
               running ? jsx('button', { className: 'dshTool', onClick: cancelJob, type: 'button', children: '取消' }) : null,
               cards.length > 0 && !running
                 ? jsx('button', { className: 'dshTool', onClick: retry, type: 'button', children: '重新生成' })
+                : null,
+              // The centre column is one slot shared with the case grid; without this
+              // the cases became unreachable until the app was reloaded.
+              !running
+                ? jsx('button', {
+                    className: 'dshTool',
+                    onClick: () => { $job.set(null); haptic('tap') },
+                    type: 'button',
+                    children: '灵感案例'
+                  })
                 : null
             ]
           })
@@ -1752,13 +1773,16 @@ function StudioView() {
             ]
           }),
 
-          // ── inspiration: DSH keeps a case grid beside the parameters ─────
-          jsx(InspirationPanel, {}),
-
-          // ── centre: the result board ─────────────────────────────────────
+          // ── centre: one image area, two states ────────────────────────────
+          // DSH never shows cases and results side by side: before a run the area
+          // is the case grid (something to start from), after it the area is the
+          // result board. Same slot, mutually exclusive.
           jsx('div', {
             className: 'dshCol dshCenter',
-            children: jsx('div', { className: 'dshCenterBody', children: jsx(ResultBoard, {}) })
+            children: jsx('div', {
+              className: 'dshCenterBody',
+              children: job && job.id ? jsx(ResultBoard, {}) : jsx(InspirationPanel, {})
+            })
           }),
 
           // ── right: history rail ─────────────────────────────────────────

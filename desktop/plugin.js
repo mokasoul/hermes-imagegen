@@ -2576,7 +2576,7 @@ function TemplateThumb({ source, caseId, className }) {
     retry: 1
   })
   if (query.isPending) {
-    return jsx('div', { className: cn('animate-pulse rounded-[3px] bg-(--ui-bg-tertiary)', className) })
+    return jsx(Skeleton, { className: cn('rounded-[3px]', className) })
   }
   if (query.error) {
     return jsx('div', {

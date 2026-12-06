@@ -2038,11 +2038,16 @@ let panelCssLoaded = false
 
 function ensurePanelCss() {
   if (panelCssLoaded || typeof document === 'undefined') return
-  if (document.getElementById('hermes-imagegen-panel-css')) {
-    panelCssLoaded = true
-    return
-  }
   panelCssLoaded = true
+  // A hot-reload re-executes this module while the PREVIOUS <style> is still in <head>.
+  // Guarding on "already injected" pinned the sheet to the first version ever loaded:
+  // every later stylesheet change was fetched by nobody, so the app kept painting a
+  // months-old sheet with no error anywhere. Drop the stale node(s) and re-inject.
+  try {
+    document.querySelectorAll('style[id^="hermes-imagegen-panel-css"]').forEach(function (n) {
+      n.remove()
+    })
+  } catch (e) {}
   // A cache-busting token: the gateway serves this sheet without a cache header, so the
   // Electron main-process HTTP cache happily replays the previous body across plugin
   // reloads. That is how a plugin can show its NEW JavaScript (version badge, new panels)

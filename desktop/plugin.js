@@ -291,21 +291,105 @@ function ImageView({ image, className, onOpen }) {
 // Ported from the upstream DSH studio-results surface (dickpy/dsh-imagegen,
 // Apache-2.0); the layout table is `result-layout.ts`, copied verbatim.
 
-/** Row plan for the result sheet. Ported verbatim from `result-layout.ts`. */
-function planResultLayout(count) {
-  const total = Math.max(0, Math.trunc(count || 0))
-  if (total === 0) return { rows: [], scroll: false }
-  if (total === 1) return { rows: [[0]], scroll: false }
-  if (total === 2) return { rows: [[0, 1]], scroll: false }
-  if (total === 3) return { rows: [[0, 1], [2]], scroll: false }
-  if (total === 4) return { rows: [[0, 1], [2, 3]], scroll: false }
-  if (total === 5) return { rows: [[0, 1, 2], [3, 4]], scroll: false }
-  if (total === 6) return { rows: [[0, 1, 2], [3, 4, 5]], scroll: false }
+// Row plan for the result sheet. Ported verbatim from upstream `result-layout.ts`
+// (1.25.1). The board is a photo sheet: it fills the panel, never scrolls while
+// it can help it, and every picture keeps its whole frame. The fixed table below
+// is the fallback until every card has a measured shape; once the sheet has a
+// width and each card an aspect ratio, the planner picks the widest column count
+// that still leaves every picture readable — so a batch of portraits does not
+// leave a half-empty row under a two-over-one arrangement (#106/#107).
+
+const RESULT_GAP = 12
+const MIN_COLUMN_WIDTH = 160
+const MIN_MEDIA_HEIGHT = 160
+const MAX_MEDIA_HEIGHT = 760
+const CARD_META_HEIGHT = 36
+const WIDE_ASPECT = 1.2
+
+/** Split the slots into rows of `columns` each; the last row keeps the rest. */
+function chunkRows(count, columns) {
+  const size = Math.max(1, columns)
   const rows = []
-  for (let start = 0; start < total; start += 3) {
-    rows.push([start, start + 1, start + 2].filter(index => index < total))
+  for (let start = 0; start < count; start += size) {
+    const row = []
+    for (let offset = 0; offset < Math.min(size, count - start); offset += 1) row.push(start + offset)
+    rows.push(row)
   }
-  return { rows, scroll: true }
+  return rows
+}
+
+/** The familiar fixed table; also the fallback until every card has a shape. */
+function fixedResultLayout(count) {
+  if (count === 2) return { rows: [[0, 1]], scroll: false }
+  if (count === 3) return { rows: [[0, 1], [2]], scroll: false }
+  if (count === 4) return { rows: [[0, 1], [2, 3]], scroll: false }
+  if (count === 5) return { rows: [[0, 1, 2], [3, 4]], scroll: false }
+  if (count === 6) return { rows: [[0, 1, 2], [3, 4, 5]], scroll: false }
+  return { rows: chunkRows(count, 3), scroll: true }
+}
+
+/** Unknown shapes count as square: they must not decide the split alone. */
+function normalizeAspect(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 1
+}
+
+/**
+ * Dynamic rows need a measured shape for every card. Pending, failed and
+ * partially hydrated cards have no aspect yet, so they keep the fixed table
+ * instead of collapsing to a zero-height media box.
+ */
+function canUseDynamicLayout(input) {
+  const count = Math.max(0, Math.trunc(input.count || 0))
+  if (count <= 2) return false
+  if (Math.max(0, input.width || 0) <= 0) return false
+  const aspects = input.aspects || []
+  let allLandscape = true
+  for (let index = 0; index < count; index += 1) {
+    const aspect = aspects[index]
+    if (typeof aspect !== 'number' || !Number.isFinite(aspect) || aspect <= 0) return false
+    if (aspect < WIDE_ASPECT) allLandscape = false
+  }
+  return !allLandscape
+}
+
+/** The widest column count that keeps every picture readable. */
+function chooseColumns(count, aspects, width, height, gap) {
+  const cap = Math.min(count, 4)
+  for (let columns = cap; columns >= 2; columns -= 1) {
+    // A trailing row with one lonely card reads as an accident; prefer a
+    // slightly narrower row set that balances the last row.
+    if (count % columns === 1 && columns > 2) continue
+    const columnWidth = (width - gap * (columns - 1)) / columns
+    if (columnWidth < MIN_COLUMN_WIDTH) continue
+    const rowCount = Math.ceil(count / columns)
+    const availableRowHeight = height > 0 ? (height - gap * (rowCount - 1)) / rowCount : MAX_MEDIA_HEIGHT
+    const maxMediaHeight = Math.min(MAX_MEDIA_HEIGHT, Math.max(MIN_MEDIA_HEIGHT, availableRowHeight - CARD_META_HEIGHT))
+    const readable = aspects.every(aspect => {
+      const fittedWidth = Math.min(columnWidth, maxMediaHeight * aspect)
+      return fittedWidth >= MIN_COLUMN_WIDTH && fittedWidth / aspect >= MIN_MEDIA_HEIGHT
+    })
+    if (readable) return columns
+  }
+  return 1
+}
+
+/** Decide the row split. `input` = { count, aspects, width, height, gap }. */
+function planResultLayout(input) {
+  const count = Math.max(0, Math.trunc(input.count || 0))
+  if (count === 0) return { rows: [], scroll: false }
+  if (count === 1) return { rows: [[0]], scroll: false }
+
+  const width = Math.max(0, input.width || 0)
+  const height = Math.max(0, input.height || 0)
+  const gap = input.gap === undefined ? RESULT_GAP : input.gap
+
+  if (!canUseDynamicLayout({ count, aspects: input.aspects, width })) return fixedResultLayout(count)
+
+  const aspects = []
+  for (let index = 0; index < count; index += 1) aspects.push(normalizeAspect((input.aspects || [])[index]))
+  const columns = chooseColumns(count, aspects, width, height, gap)
+  const rows = chunkRows(count, columns)
+  return { rows, scroll: count > 6 || rows.length > 2 }
 }
 
 // A fixed, bounded SVG field: CSS drives the wave (no timers, no re-render).
@@ -528,37 +612,36 @@ function useBoardImages(job) {
   return urls
 }
 
+// A 7.5MB PNG becomes a ~10MB base64 string, and Chromium can leave a 0-byte
+// file behind when a `data:` URL meets the "Save as" dialog (#108). Keep the
+// bytes in the blob store and revoke the object URL later — the save dialog
+// reads it asynchronously, so revoking immediately is the other way to end up
+// with an empty file.
 function saveDataUrl(dataUrl, filename) {
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) return
+  const header = dataUrl.slice(0, comma)
+  const binary = atob(dataUrl.slice(comma + 1))
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  const mime = /data:([^;]+)/.exec(header)
+  const blob = new Blob([bytes], { type: mime ? mime[1] : 'image/png' })
+  const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
-  anchor.href = dataUrl
+  anchor.href = url
   anchor.download = filename
+  anchor.rel = 'noopener'
+  document.body.appendChild(anchor)
   anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry }) {
+function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry, size, onImageLoad }) {
   const { image, index, status, channel, model, elapsed, liveSeconds, waiting, failed } = card
   const dataUrl = image ? urls[image.id] || '' : ''
   const available = Boolean(image)
-  const [dimensions, setDimensions] = useState(null)
-
-  useEffect(() => {
-    if (!dataUrl || image.width || !image.height) return undefined
-    let alive = true
-    const probe = new Image()
-    probe.onload = () => {
-      if (alive) setDimensions({ width: probe.naturalWidth, height: probe.naturalHeight })
-    }
-    probe.src = dataUrl
-    return () => {
-      alive = false
-    }
-  }, [dataUrl, image])
-
-  const size = image && image.width && image.height
-    ? `${image.width} × ${image.height}`
-    : dimensions
-      ? `${dimensions.width} × ${dimensions.height}`
-      : ''
+  const sizeText = size ? `${size.width} × ${size.height}` : ''
 
   return jsxs('figure', {
     className: 'card',
@@ -567,6 +650,7 @@ function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry }) {
     children: [
       jsxs('div', {
         className: 'media',
+        'data-result-media': '',
         'data-empty': available ? undefined : '',
         'data-failed': failed ? '' : undefined,
         children: [
@@ -581,7 +665,12 @@ function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry }) {
                 },
                 title: '查看大图',
                 type: 'button',
-                children: jsx('img', { alt: model || `结果 ${index + 1}`, draggable: false, src: dataUrl })
+                children: jsx('img', {
+                  alt: model || `结果 ${index + 1}`,
+                  draggable: false,
+                  onLoad: event => onImageLoad(image, event.currentTarget),
+                  src: dataUrl
+                })
               })
             : available
               ? jsx('div', { className: 'pending', children: jsx(GlyphSpinner, {}) })
@@ -671,7 +760,7 @@ function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry }) {
         className: 'meta',
         children: [
           jsx('span', { title: `${channel || ''} / ${model || ''}`, children: [channel, model].filter(Boolean).join(' / ') }),
-          jsx('span', { 'data-image-dimensions': '', children: size })
+          jsx('span', { 'data-image-dimensions': '', children: sizeText })
         ]
       })
     ]
@@ -703,6 +792,32 @@ function ResultBoard() {
   const urls = useBoardImages(job)
   const queryClient = useQueryClient()
 
+  // The sheet plans its rows from its own measured box and each picture's
+  // measured shape. Sizes come from the job record when the provider reported
+  // them, otherwise from the first decode of the rendered image.
+  const gridRef = useRef(null)
+  const [sheet, setSheet] = useState({ width: 0, height: 0 })
+  const [decoded, setDecoded] = useState({})
+
+  useEffect(() => {
+    const node = gridRef.current
+    if (!node) return undefined
+    const measure = () => setSheet({ width: node.clientWidth, height: node.clientHeight })
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [job ? job.id : '', count])
+
+  const onImageLoad = (image, element) => {
+    if (!image || !element) return
+    const width = element.naturalWidth
+    const height = element.naturalHeight
+    if (!(width > 0 && height > 0)) return
+    setDecoded(current => (current[image.id] ? current : { ...current, [image.id]: { width, height } }))
+  }
+
   const channelName = (job && (job.channel_name || job.channel_id)) || ''
   const modelName = (job && job.model) || ''
 
@@ -729,7 +844,18 @@ function ResultBoard() {
     })
   }
 
-  const layout = planResultLayout(cards.length)
+  const sizes = cards.map(card => {
+    const image = card.image
+    if (!image) return undefined
+    if (image.width && image.height) return { width: image.width, height: image.height }
+    return decoded[image.id]
+  })
+  const aspects = sizes.map(size => (size === undefined ? undefined : size.width / size.height))
+  const layout = planResultLayout({ count: cards.length, aspects, width: sheet.width, height: sheet.height })
+  const dynamic = canUseDynamicLayout({ count: cards.length, aspects, width: sheet.width })
+  // Two landscape pictures stack into a column once the sheet is narrow: the
+  // stylesheet keys that swap off this flag.
+  const landscapePair = cards.length === 2 && sizes.every(size => size !== undefined && size.width > size.height)
   const rows = layout.rows.flat().length === cards.length ? layout.rows : cards.map((_, index) => [index])
 
   const previewUrls = cards.filter(card => card.image && urls[card.image.id]).map(card => urls[card.image.id])
@@ -859,23 +985,39 @@ function ResultBoard() {
         ? jsx('div', { className: 'dshError', role: 'status', children: job.partial_error })
         : null,
       jsx('div', {
+        ref: gridRef,
         className: 'grid',
         'data-count': cards.length <= 4 ? String(cards.length) : 'many',
         'data-rows': rows.length,
         'data-scroll': layout.scroll ? '' : undefined,
+        'data-dynamic': dynamic ? '' : undefined,
+        'data-landscape-pair': landscapePair ? '' : undefined,
+        'data-result-preview-grid': '',
         children: rows.map((row, rowIndex) =>
           jsx('div', {
             className: 'row',
             'data-result-row': rowIndex,
-            children: row.map(cardIndex =>
-              jsx(ResultBoardCard, {
-                card: cards[cardIndex],
-                onMenu: (x, y, index) => setMenu({ x, y, index }),
-                onPreview: openPreview,
-                onRetry: retry,
-                urls
+            children: row.map(cardIndex => {
+              const card = cards[cardIndex]
+              const size = sizes[cardIndex]
+              // A pending or failed card has no shape of its own: it keeps the
+              // whole cell instead of being fitted to an aspect ratio.
+              const fit = size !== undefined && !card.waiting && !card.failed
+              return jsx('div', {
+                className: 'cell',
+                'data-fit-image': fit ? '' : undefined,
+                style: fit ? { '--result-aspect': String(size.width / size.height) } : undefined,
+                children: jsx(ResultBoardCard, {
+                  card,
+                  onImageLoad,
+                  onMenu: (x, y, index) => setMenu({ x, y, index }),
+                  onPreview: openPreview,
+                  onRetry: retry,
+                  size,
+                  urls
+                }, cardIndex)
               }, cardIndex)
-            )
+            })
           }, `row-${rowIndex}`)
         )
       }),

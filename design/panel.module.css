@@ -186,21 +186,15 @@ html[data-dsh-imagegen-active]:not([data-dsh-taskboard-active]):not([data-dsh-ss
   display: none !important;
 }
 
-/* Keep the Session/Image switcher and the native New Session action visible,
-   including shells that wrap the action in a container. Other plugin entries
-   between the switcher and workspace region stay hidden in the studio. */
+/* Keep the native New Session action and the global panel list visible,
+   including shells that wrap the action in a container. The launcher row lives
+   in that list now, and the history surface sits underneath it. */
 /* 0.2.x nests the workspace/session region inside its own scroll wrappers
    (scrollRegion > scrollArea > regionArea), so those wrappers are marked with
    data-dsh-imagegen-sidebar-keep at mount time instead of being named here:
    the allow-list must not hide the ancestor chain that carries the history
    surface, or the sidebar goes blank (the 0.2.x regression this guards). */
-html[data-dsh-imagegen-active] [data-dsh-imagegen-sidebar-root] > :not([data-dsh-imagegen-session-tabs]):not([data-dsh-imagegen-new-session]):not(:has([data-dsh-imagegen-new-session])):not([data-dsh-imagegen-sidebar-keep]):not([class*='logoRow']):not([class*='regionArea']):not([class*='footArea']):not([class*='topStrip']) {
-  display: none !important;
-}
-
-/* Other panels' sidebar navigation rows (插件 / 素材 / 自动化 ...) step aside in
-   the studio: the workspace region underneath them is the history surface. */
-html[data-dsh-imagegen-active] [data-dsh-imagegen-sidebar-root] nav[class*='panelList'] {
+html[data-dsh-imagegen-active] [data-dsh-imagegen-sidebar-root] > :not([data-dsh-imagegen-new-session]):not(:has([data-dsh-imagegen-new-session])):not([data-dsh-imagegen-sidebar-keep]):not([class*='logoRow']):not([class*='regionArea']):not([class*='footArea']):not([class*='topStrip']):not([class*='panelList']) {
   display: none !important;
 }
 
@@ -250,120 +244,28 @@ html[data-dsh-imagegen-active] [class*='frame'][data-sidebar-drawer] [data-dsh-i
   padding-top: max(0px, calc(var(--dsh-frame-top-clearance, 0px) - 14px));
 }
 
-/* --- sidebar entry row ------------------------------------------------------- */
-
-.entry {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 32px;
-  padding: 0 12px;
-  background: transparent;
-  border: none;
-  border-radius: 8px;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-  font-size: 13px;
-  white-space: nowrap;
+/* --- launcher icon ----------------------------------------------------------
+ * The sidebar row itself belongs to the shell (or the active skin): both render
+ * the icon registered in `sidebar.panellist` and own its size, hover chrome and
+ * label. The only thing this stylesheet adds is the lit state, because the
+ * studio is not a `main` panel the shell could mark as selected. */
+/* Selecting the launcher arms a `main` shim that hands the column straight back
+ * to the Conversation, so the shell never sees the row as the active panel and
+ * it stayed unlit while every other panel row stayed lit after selection. Paint
+ * it with the shell's own active token from the icon's open state, which
+ * survives the hand-off (the icon already tracks it). */
+html[data-dsh-imagegen-active] [class*='panelEntry']:has([data-dsh-imagegen-panel-icon][data-active]) {
+  background-color: var(--dsw-alias-interactive-bg-hover);
 }
 
-.entry:hover {
-  background: var(--dsw-specific-sidebar-nav-item-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.entry[data-active] {
-  background: var(--dsw-specific-sidebar-nav-item-active);
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-}
-
-.entryIcon {
+.panelIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: none;
 }
 
-.entryLabel {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Session + Image Generation tabs share the shell's top action row. */
-.sessionTabs {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 2px;
-  width: 100%;
-  min-width: 0;
-  padding: 3px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 9px;
-  background: var(--dsw-alias-bg-layer-1);
-}
-
-.sessionTab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 7px;
-  color: var(--dsw-alias-label-secondary);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-/* Collapsed sidebar rail: the injected tabs become plain stacked icon
- * buttons that match the shell's native rail entries. */
-[data-sidebar-collapsed] .sessionTabs {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: auto;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-}
-
-[data-sidebar-collapsed] .sessionTab {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 9px;
-  font-size: 0;
-}
-
-[data-sidebar-collapsed] .sessionTabLabel {
-  display: none;
-}
-
-.sessionTab:hover,
-.sessionTab[data-active] {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-specific-sidebar-nav-item-active);
-}
-
-.sessionTabIcon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-}
-
-.sessionTabLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.panelIcon[data-active] {
+  color: var(--dsw-alias-brand-primary);
 }
 
 /* The history surface occupies the shell's workspace/session region while
@@ -393,6 +295,20 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   display: flex;
 }
 
+/* The takeover surface slides in from the column edge; the host's own grid is
+   untouched, so skins with custom sidebar layouts keep their geometry (#107). */
+html[data-dsh-imagegen-sidebar-takeover] .sidebarHistoryHost {
+  /* The takeover header should start at the top of the shell's region; the
+     brand/window band above it belongs to the host, not to this panel. */
+  padding-top: 0;
+  animation: dshHistorySlideIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes dshHistorySlideIn {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
 .sidebarHistoryHost .history {
   width: 100%;
   height: 100%;
@@ -405,16 +321,62 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   display: none;
 }
 
-/* Collapsed rail: icon-only, centered, matching the shell's 56px rail. */
-[data-dsh-frame][data-sidebar-collapsed] .entry {
-  justify-content: center;
-  padding: 0;
-  width: 100%;
+/* --- left column takeover ----------------------------------------------------
+ * With `sidebarTakeover` on, the open studio claims the sidebar's navigable area:
+ * the shell's global panel list and New Session button step aside, so the image
+ * history no longer gets shorter with every installed panel (#101).
+ *
+ * The top chrome stays. The band the shell reserves for the window buttons
+ * (macOS traffic lights, the Windows caption row) and the row carrying the brand
+ * are how the column still reads as DSH; hiding them put the takeover header
+ * underneath the traffic lights (v1.22.0). Those two rows cost height, the panel
+ * list does not pay for them, and the logo is worth the 40px. The markers come
+ * from our own launcher icon in sidebar-entry.ts — never from a shell class —
+ * because a skin may name nothing at all. `display:none` also takes the rows
+ * out of the tab order, which `visibility:hidden` would not. Closing the studio
+ * drops the attribute and the shell navigation returns exactly as it was. */
+html[data-dsh-imagegen-sidebar-takeover] [data-dsh-imagegen-panel-list],
+html[data-dsh-imagegen-sidebar-takeover] [data-dsh-imagegen-sidebar-chrome] {
+  display: none !important;
 }
 
-[data-dsh-frame][data-sidebar-collapsed] .entryLabel {
-  display: none;
+/* A grid-based skin (Islands) keeps its leading rows even when the brand row
+   is empty; collapse that empty band so "回到对话" starts at the top. */
+html[data-dsh-imagegen-sidebar-takeover] [data-dsh-imagegen-brand-empty][data-islands-part~='sidebar-root'] {
+  grid-template-rows: 0 0 minmax(0, 1fr) auto auto !important;
 }
+
+/* Exit from the takeover: the first thing on the column, above the history. */
+.sidebarModeBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 6px;
+}
+
+.sidebarBack {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px 0 9px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-base, Canvas);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 560;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sidebarBack:hover { background: var(--dsw-alias-bg-layer-2); }
+.sidebarBack:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.sidebarBack svg { flex: none; color: var(--dsw-alias-label-secondary); }
 
 /* --- panel frame -------------------------------------------------------------- */
 
@@ -496,6 +458,35 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
 .githubLink:hover {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-2);
+}
+
+/* Return to the conversation: the studio shares the center column with the
+   native chat, so leaving it is an explicit control rather than a shell tab. */
+.exitButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+
+.exitButton:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.exitButton:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
+  outline-offset: 1px;
 }
 
 /* --- connection status and update notice -------------------------------------- */
@@ -764,6 +755,16 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  /* Drawer-like collapse/expand instead of the old hard jump (#107). The
+     transition is disabled while the user drags the resizer so pointer
+     movement stays 1:1. */
+  transition: width 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    min-width 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    max-width 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.config[data-resizing='true'] {
+  transition: none;
 }
 
 .configHeader {
@@ -771,27 +772,6 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   justify-content: flex-end;
   flex: none;
   min-height: 28px;
-}
-
-.configToggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 7px;
-  color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-layer-1);
-  cursor: pointer;
-}
-
-.configToggle:hover,
-.configToggle:focus-visible {
-  border-color: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-brand-primary);
-  outline: none;
 }
 
 .config[data-collapsed='true'] {
@@ -846,6 +826,12 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   border-radius: 12px;
   background: var(--dsw-alias-bg-layer-1);
   overflow: hidden;
+}
+
+/* The floating template icon owns this narrow right rail; result cards and
+   previews never extend underneath it. */
+.canvas[data-template-gutter] {
+  padding-right: 56px;
 }
 
 .taskTray {
@@ -1022,16 +1008,171 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
 .configGuideBody { display: flex; width: min(360px, 100%); flex-direction: column; gap: 12px; padding: 18px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); box-shadow: 0 14px 40px rgb(0 0 0 / 20%); }
 .configGuideBody span { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.55; }
 .configGuideBody button { align-self: flex-end; min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px; color: var(--dsw-alias-bg-layer-1); background: var(--dsw-alias-brand-primary); cursor: pointer; font: inherit; font-size: 12px; }
-.conversationPicker { position: fixed; z-index: 1150; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 38%); }
-.conversationPickerBody { display: flex; width: min(420px, 100%); flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); box-shadow: 0 16px 48px rgb(0 0 0 / 24%); }
-.conversationPickerBody h2 { margin: 0; font-size: 16px; font-weight: 650; }
-.conversationPickerBody p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.5; }
-.conversationPickerBody label { display: flex; flex-direction: column; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.conversationPickerBody select { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 7px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); font: inherit; }
-.conversationPickerBody footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
-.conversationPickerBody footer button { min-height: 32px; padding: 0 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 7px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); cursor: pointer; font: inherit; font-size: 12px; }
-.conversationPickerBody footer button:last-child { border-color: var(--dsw-alias-brand-primary); color: #fff; background: var(--dsw-alias-brand-primary); }
-.conversationPickerBody footer button:disabled { cursor: not-allowed; opacity: .5; }
+/* --- conversation target picker --------------------------------------------- */
+
+.conversationPicker {
+  position: fixed;
+  z-index: 1150;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 42%);
+  backdrop-filter: blur(3px);
+}
+
+/* Same opaque-surface guard as the dropdowns: a wallpaper skin tints
+   --dsw-alias-bg-base, and a modal must not let the workspace show through. */
+.conversationPickerBody {
+  display: flex;
+  width: min(460px, 100%);
+  max-height: min(560px, calc(100dvh - 40px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  color: var(--dsw-alias-label-primary);
+  background-color: Canvas;
+  background-image:
+    linear-gradient(var(--dsw-alias-bg-base, transparent), var(--dsw-alias-bg-base, transparent)),
+    linear-gradient(var(--dsw-alias-bg-layer-1, Canvas), var(--dsw-alias-bg-layer-1, Canvas));
+  box-shadow: 0 22px 60px rgb(0 0 0 / 32%);
+}
+
+.conversationPickerHeader { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px 10px; }
+.conversationPickerHeader h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.conversationPickerHeader p { margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 1.5; }
+
+.conversationPickerSearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 0 18px 10px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 9px;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-2);
+  transition: border-color 0.15s ease;
+}
+
+.conversationPickerSearch:focus-within { border-color: var(--dsw-alias-brand-primary); }
+
+.conversationPickerSearch input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.conversationPickerSearch input::-webkit-search-cancel-button { cursor: pointer; }
+
+.conversationPickerList {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 8px;
+  scrollbar-width: thin;
+}
+
+.conversationPickerRow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conversationPickerRow:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
+
+.conversationPickerRow[data-active] {
+  border-color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
+}
+
+.conversationPickerRow:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+
+.conversationPickerRowTitle {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversationPickerRowMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 1.4; }
+
+.conversationPickerPath { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
+
+.conversationPickerRunning {
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--dsw-alias-state-business-primary, #16a34a);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #22c55e) 18%, transparent);
+  font-weight: 600;
+}
+
+.conversationPickerEmpty { margin: 14px 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; text-align: center; }
+
+.conversationPickerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.conversationPickerFooterInfo { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+
+.conversationPickerCount { color: var(--dsw-alias-label-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+.conversationPickerJump { color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 1.4; opacity: 0.85; }
+
+.conversationPickerActions { display: flex; flex: none; gap: 8px; }
+
+.conversationPickerActions button {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.conversationPickerActions button:hover:not(:disabled) { color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-border-l2); }
+
+.conversationPickerActions button:last-child {
+  border-color: transparent;
+  color: var(--dsw-alias-label-primary-foreground, #fff);
+  background: var(--dsw-alias-brand-primary);
+  font-weight: 600;
+}
+
+.conversationPickerActions button:last-child:hover:not(:disabled) { filter: brightness(1.06); }
+
+.conversationPickerActions button:disabled { cursor: not-allowed; opacity: 0.5; }
 
 /* --- history surface (rendered into the shell sidebar) ----------------------- */
 
@@ -1096,9 +1237,13 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
 .galleryBulkButton:disabled { opacity: .45; cursor: default; }
 
 .historyTitle {
+  min-width: 0;
+  overflow: hidden;
   font-size: 13px;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .historyNew {
@@ -1120,22 +1265,6 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   border-color: var(--dsw-alias-brand-primary);
 }
 
-.historyClear {
-  padding: 2px 8px;
-  font: inherit;
-  font-size: 11.5px;
-  color: var(--dsw-alias-label-tertiary);
-  background: transparent;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.historyClear:hover {
-  color: var(--dsw-alias-label-error);
-  border-color: var(--dsw-alias-label-error);
-}
-
 .historyList {
   flex: 1;
   min-height: 0;
@@ -1155,6 +1284,65 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
 .historyList::-webkit-scrollbar-thumb {
   background: var(--dsw-alias-border-l2);
   border-radius: 999px;
+}
+
+.historyPagination {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.historyPageForm {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.historyPagination button,
+.historyPageForm input {
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  font: inherit;
+}
+
+.historyPagination button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.historyPagination button:hover:not(:disabled) {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.historyPagination button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.historyPageForm input {
+  width: 5ch;
+  padding: 0 3px;
+  appearance: textfield;
+  text-align: center;
+}
+
+.historyPageForm input::-webkit-inner-spin-button {
+  appearance: none;
 }
 
 .historyEmpty {
@@ -1295,6 +1483,72 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
 .historyIconAction[data-danger]:hover {
   color: var(--dsw-alias-state-error);
   background: color-mix(in srgb, var(--dsw-alias-state-error) 10%, transparent);
+}
+
+/* One overflow trigger replaces the per-row chat/gallery/canvas icon row.
+   Hover opens it for pointer users; click/focus keeps it open for touch and
+   keyboard users. */
+.historyMenu {
+  position: relative;
+  display: inline-flex;
+}
+
+.historyMenuPanel {
+  position: fixed;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 12px 30px rgb(15 20 40 / 18%), 0 2px 6px rgb(15 20 40 / 8%);
+  animation: historyMenuIn 120ms ease-out;
+}
+
+.historyMenuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.historyMenuItem:hover:not(:disabled),
+.historyMenuItem:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+  outline: none;
+}
+
+.historyMenuItem:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.historyMenuItem svg {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@keyframes historyMenuIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .historyMenuPanel { animation: none; }
 }
 
 /* --- cards (system-aligned rounded group chrome) ------------------------------ */
@@ -1495,7 +1749,9 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   padding: 0 4px;
   border-radius: 8px;
   background: var(--dsw-alias-brand-primary);
-  color: #fff;
+  /* Brand fill flips with the theme (near-black in light, near-white in dark),
+     so the ink has to flip with it: a fixed #fff vanishes in dark mode. */
+  color: var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base));
   font-size: 10px;
   font-weight: 600;
   line-height: 16px;
@@ -1526,7 +1782,7 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   padding: 0 4px;
   border-radius: 4px;
   background: var(--dsw-alias-brand-primary);
-  color: #fff;
+  color: var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base));
   font-size: 9px;
   font-weight: 700;
   line-height: 13px;
@@ -2147,7 +2403,8 @@ html[data-dsh-imagegen-active] .sidebarHistoryHost {
   color: var(--dsw-alias-label-primary);
 }
 
-.chatToggle[data-open='true'] {
+.chatToggle[data-open='true'],
+.chatToggle[data-config-open='true'] {
   color: var(--dsw-alias-brand-primary);
   border-color: var(--dsw-alias-brand-primary);
 }
@@ -2453,7 +2710,7 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 .promptEditorDone {
   height: 28px;
   padding: 0 18px;
-  color: #fff;
+  color: var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base));
   background: var(--dsw-alias-brand-primary);
   border: 1px solid var(--dsw-alias-brand-primary);
   border-radius: 999px;
@@ -2756,6 +3013,13 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
   flex: none;
 }
 
+.liveBoardWheel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .canvasBody {
   flex: 1;
   min-height: 0;
@@ -2798,22 +3062,24 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 
 /* --- result grid ----------------------------------------------------------------- */
 
-.grid {
+/*
+ * The grid itself is the shared sheet from studio-results.module.css (planned
+ * rows, one card per cell). Only the card chrome is local: a picture area that
+ * holds the image plus its corner actions, then the metadata line.
+ */
+.imageMedia {
+  position: relative;
   display: grid;
   flex: 1;
   min-height: 0;
-  gap: 14px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-}
-
-.grid[data-count='1'] .imageCard {
-  grid-area: 1 / 1 / 3 / 3;
+  place-items: center;
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .imageCard {
   position: relative;
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   margin: 0;
   border: 1px solid var(--dsw-alias-border-l1);
@@ -2821,6 +3087,7 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
   overflow: hidden;
   background: var(--dsw-alias-bg-layer-2);
   cursor: zoom-in;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -2871,126 +3138,6 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
   overflow: hidden;
   text-overflow: ellipsis;
   border-top: 1px solid var(--dsw-alias-border-l1);
-}
-
-.download {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 2px 10px;
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 500;
-  color: #fff;
-  background: rgb(15 18 24 / 82%);
-  border: 1px solid rgb(255 255 255 / 62%);
-  border-radius: 999px;
-  text-decoration: none;
-  opacity: 0;
-  transition: opacity 0.12s;
-  backdrop-filter: blur(4px);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 28%);
-}
-
-.imageCard:hover .download {
-  opacity: 1;
-}
-
-.download:hover {
-  background: rgb(15 18 24 / 94%);
-}
-
-.download:focus-visible {
-  opacity: 1;
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
-/* Add-to-gallery pill (top-left, mirrors .download; shows on card hover). */
-.galleryAdd {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  font: inherit;
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 500;
-  color: #fff;
-  background: rgb(15 18 24 / 82%);
-  border: 1px solid rgb(255 255 255 / 62%);
-  border-radius: 999px;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s;
-  backdrop-filter: blur(4px);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 28%);
-}
-
-.imageCard:hover .galleryAdd {
-  opacity: 1;
-}
-
-.galleryAdd:hover {
-  background: rgb(15 18 24 / 94%);
-}
-
-.galleryAdd:focus-visible {
-  opacity: 1;
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
-.galleryAdd:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* Add-to-conversation action sits below the gallery action on hover. */
-.conversationAdd {
-  position: absolute;
-  top: 38px;
-  left: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  border: 1px solid rgb(255 255 255 / 62%);
-  border-radius: 999px;
-  color: #fff;
-  background: rgb(15 18 24 / 82%);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 500;
-  opacity: 0;
-  transition: opacity 0.12s;
-  backdrop-filter: blur(4px);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 28%);
-}
-
-.imageCard:hover .conversationAdd,
-.conversationAdd:focus-visible {
-  opacity: 1;
-}
-
-.conversationAdd:hover {
-  background: rgb(15 18 24 / 94%);
-}
-
-.conversationAdd:focus-visible {
-  opacity: 1;
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
-.conversationAdd:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 /* Hover hint for the click-to-zoom behavior. */
@@ -3060,13 +3207,16 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 
 .lightboxClose {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  /* Clear of the desktop window controls: the old 16/16 position sat in the
+     same corner as the OS close button and invited accidental hits (#106). */
+  top: 44px;
+  right: 64px;
+  z-index: 20;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   color: #fff;
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -3099,11 +3249,11 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 }
 
 .lightboxNav[data-dir='prev'] {
-  left: max(20px, calc(50% - 640px));
+  left: max(20px, calc(50% - 840px));
 }
 
 .lightboxNav[data-dir='next'] {
-  right: max(20px, calc(50% - 640px));
+  right: max(20px, calc(50% - 840px));
 }
 
 .lightboxFigure {
@@ -3111,9 +3261,11 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
   flex-direction: column;
   gap: 10px;
   margin: 0;
-  max-width: min(1100px, calc(100vw - 160px));
-  width: min(1100px, calc(100vw - 160px));
-  height: min(820px, calc(100vh - 48px));
+  /* Use the screen the user has: 1100x820 left a 27-inch window mostly empty
+     and made detailed retouching impossible (#106). */
+  max-width: min(1680px, calc(100vw - 96px));
+  width: min(1680px, calc(100vw - 96px));
+  height: min(1200px, calc(100vh - 40px));
   min-height: 0;
 }
 
@@ -3124,6 +3276,17 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
   overflow: auto;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
+}
+
+/* Drag-to-pan (#97): once the image is larger than the stage the drag reads as
+   a grab, so the gesture is discoverable without a tooltip. */
+.lightboxStage[data-pan] {
+  cursor: grab;
+}
+
+.lightboxStage[data-panning] {
+  cursor: grabbing;
+  user-select: none;
 }
 
 .lightboxScaleFrame {
@@ -3272,6 +3435,11 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
     max-width: none;
   }
 
+  .lightboxClose {
+    top: 16px;
+    right: 16px;
+  }
+
   .lightboxNav[data-dir='prev'] {
     left: 20px;
   }
@@ -3289,6 +3457,16 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
   .lightboxCopy,
   .lightboxActions {
     align-self: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .config {
+    transition: none;
+  }
+
+  html[data-dsh-imagegen-sidebar-takeover] .sidebarHistoryHost {
+    animation: none;
   }
 }
 
@@ -3359,6 +3537,15 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 .config[data-gallery='true'] .galleryFilters { order: 2; flex: 1; min-height: 0; }
 .galleryFilters { padding: 18px 14px; overflow-y: auto; overflow-x: hidden; }
 .galleryFilterHeading { margin: 0 4px 10px; color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 600; }
+.galleryFolderHeading, .galleryFolderTitle, .galleryFolderLabel { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.galleryFolderHeading { justify-content: space-between; margin-bottom: 4px; }
+.galleryFolderHeading .galleryFilterHeading { margin-bottom: 0; }
+.galleryFolderTitle { flex-wrap: wrap; }
+.galleryFolderLabel > svg { flex: none; }
+.galleryFolderLabel > span, .galleryFolderTitle h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.galleryFolderIcon { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.galleryFolderIcon:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.galleryFolderIcon:disabled { opacity: .5; cursor: default; }
 .galleryFilter { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 9px; color: var(--dsw-alias-label-secondary); background: transparent; cursor: pointer; text-align: left; }
 .galleryFilter:hover, .galleryFilter[data-active] { color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); }
 .galleryFilterCount { min-width: 20px; padding: 1px 6px; border-radius: 999px; color: var(--dsw-alias-label-tertiary); background: var(--dsw-alias-bg-layer-2); font-size: 11px; text-align: center; }
@@ -3384,7 +3571,7 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 .gallerySelectMode, .galleryBulkButton, .gallerySelectionClear { min-height: 30px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-1); cursor: pointer; font: inherit; font-size: 12px; }
 .gallerySelectMode:hover, .gallerySelectMode[data-active], .galleryBulkButton:hover:not(:disabled) { color: var(--dsw-alias-brand-primary); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 38%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 11%, transparent); }
 .galleryBulkButton:disabled { cursor: not-allowed; opacity: .45; }
-.gallerySelectionBar { display: flex; align-items: center; gap: 10px; flex: none; min-width: 0; margin: -4px 0 16px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, var(--dsw-alias-border-l1)); border-radius: 9px; background: color-mix(in srgb, var(--dsw-alias-brand-primary) 7%, var(--dsw-alias-bg-layer-1)); }
+.gallerySelectionBar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: none; min-width: 0; margin: -4px 0 16px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, var(--dsw-alias-border-l1)); border-radius: 9px; background: color-mix(in srgb, var(--dsw-alias-brand-primary) 7%, var(--dsw-alias-bg-layer-1)); }
 .gallerySelectionBar strong { flex: none; color: var(--dsw-alias-brand-primary); font-size: 12px; }
 .gallerySelectionClear { margin-left: auto; }
 .gallerySelectionClear:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); }
@@ -3447,7 +3634,7 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 .galleryCardAction:hover, .galleryCardAction:focus-visible { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); outline: none; }
 .galleryCardAction:disabled { cursor: wait; opacity: .55; }
 .galleryCardFooter { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 12px; }
-.galleryAvatar { display: grid; flex: none; width: 27px; height: 27px; place-items: center; border-radius: 50%; color: #fff; background: var(--dsw-alias-brand-primary); font-size: 12px; font-weight: 700; }
+.galleryAvatar { display: grid; flex: none; width: 27px; height: 27px; place-items: center; border-radius: 50%; color: var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base)); background: var(--dsw-alias-brand-primary); font-size: 12px; font-weight: 700; }
 .galleryCardInfo { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
 .galleryCardInfo strong, .galleryCardInfo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .galleryCardInfo strong { color: var(--dsw-alias-label-primary); font-size: 12px; }
@@ -3495,10 +3682,7 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
   .galleryMasonry { grid-template-columns: 1fr; }
 }
 
-.pptAction { position: absolute; top: 68px; left: 8px; padding: 3px 10px; border: 1px solid rgb(255 255 255 / 62%); border-radius: 999px; color: #fff; background: rgb(15 18 24 / 82%); font: inherit; font-size: 12px; cursor: pointer; opacity: 0; }
-.imageCard:hover .pptAction, .pptAction:focus-visible { opacity: 1; }
 .comparisonPpt { margin: 8px; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-2); color: inherit; cursor: pointer; font-size: 12px; }
-@media (hover: none) { .pptAction { opacity: 1; } }
 
 /* Privacy hides image pixels while leaving controls, layout and saved data intact. */
 :global([data-imagegen-private='true']) img { visibility: hidden !important; }
@@ -3509,15 +3693,6 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 }
 .privacyToggle[aria-pressed='true'] { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
 .fullscreenPrivacy { position: fixed; top: 14px; right: 62px; z-index: 1; padding: 6px 10px; border: 1px solid #777; border-radius: 6px; color: white; background: #222; cursor: pointer; }
-.imageCopyAction {
-  position: absolute; top: 38px; right: 8px; padding: 2px 10px; font: inherit; font-size: 12px; line-height: 20px;
-  color: white; background: rgb(15 18 24 / 82%); border: 1px solid rgb(255 255 255 / 62%); border-radius: 999px; cursor: pointer; opacity: 0;
-}
-.imageCard:hover .imageCopyAction, .imageCopyAction:focus-visible { opacity: 1; }
-.imageCopyOverlay { position: fixed; z-index: 2000; inset: 0; }
-.imageCopyMenu { position: fixed; min-width: 150px; padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); box-shadow: 0 8px 24px rgb(0 0 0 / 24%); }
-.imageCopyMenu button { width: 100%; padding: 8px 10px; border: 0; border-radius: 5px; text-align: left; color: var(--dsw-alias-label-primary); background: transparent; cursor: pointer; font: inherit; }
-.imageCopyMenu button:hover, .imageCopyMenu button:focus-visible { background: var(--dsw-alias-interactive-bg-hover); }
 .imageCopyToast { position: fixed; z-index: 2100; right: 20px; bottom: 20px; max-width: min(360px, 90vw); padding: 10px 14px; border-radius: 8px; color: white; background: rgb(20 24 30 / 92%); font-size: 13px; }
 @media (hover: none) { .imageCopyAction { opacity: 1; } }
 
@@ -3534,8 +3709,11 @@ html[data-dsh-imagegen-chat-collapsed] [data-dsh-imagegen-chat-resizer] {
 .sidebarHistoryHost .historyPrompt { -webkit-line-clamp: 1; }
 
 /* The native session region may have an intrinsic content height or its own
-   scrolling wrappers. Fill the remaining sidebar instead of that short tree. */
-html[data-dsh-imagegen-active] [data-dsh-imagegen-sidebar-keep] {
+   scrolling wrappers. Fill the remaining sidebar instead of that short tree.
+
+   When takeover is enabled, the history fills the scrollport by itself. */
+html[data-dsh-imagegen-active] [data-dsh-imagegen-sidebar-keep]:not([data-sidebar-scrollport]),
+html[data-dsh-imagegen-active][data-dsh-imagegen-sidebar-takeover] [data-dsh-imagegen-sidebar-keep][data-sidebar-scrollport] {
   display: flex !important;
   flex: 1 1 0% !important;
   flex-direction: column;
@@ -3544,3 +3722,14 @@ html[data-dsh-imagegen-active] [data-dsh-imagegen-sidebar-keep] {
   max-height: none !important;
   overflow: hidden !important;
 }
+
+/* Keep the shell grid's launcher spacing and gutter when its list is visible.
+   Let the session row fill the available space for the history overlay. */
+html[data-dsh-imagegen-active]:not([data-dsh-imagegen-sidebar-takeover]) [data-dsh-imagegen-sidebar-keep][data-sidebar-scrollport] {
+  grid-template-rows: 8px max-content 2px minmax(0, 1fr) !important;
+}
+
+/* Iteration branches remain accessible in both host themes. */
+.historyVersions { display: flex; flex-wrap: wrap; gap: 5px; }
+.historyVersions button { border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; padding: 4px 7px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font: inherit; font-size: 10px; cursor: pointer; }
+.historyVersions button:hover, .historyVersions button:focus-visible { color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-brand-primary); }

@@ -15,8 +15,14 @@
   gap: 12px;
   width: 100%;
   min-width: 0;
-  padding: 52px 20px 20px;
+  padding: 12px 20px 20px;
   color: var(--dsw-alias-label-primary);
+}
+
+/* The task tray is an absolute overlay at the canvas top-right. Leave room
+   for it in the toolbar so the result title and every action sit in one row. */
+.board[data-task-tray='true'] .toolbar {
+  padding-right: 184px;
 }
 
 .toolbar {
@@ -93,13 +99,11 @@
 }
 
 /*
- * The board is a photo sheet, not a scrolling list: it fills the panel, and the
- * row split comes from result-layout.ts, which measures the board and the image
- * shapes (two side by side, three portraits in a row, otherwise a balanced
- * sheet). Each row divides its width evenly; each cell keeps the image fully
- * visible (contain, never cropped).
+ * Fixed row groups keep the result order stable. Fit the frame inside each
+ * cell so mixed image ratios don't turn into large bands inside the cards.
  */
 .grid {
+  container: result-sheet / size;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -112,6 +116,93 @@
   flex: 1 1 0;
   min-height: 0;
   gap: 12px;
+}
+
+.cell {
+  container-type: size;
+  display: flex;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Measured rows choose their own column count. Let the row take its natural
+   height and the card grow from the column width, so a portrait batch does not
+   leave a half-empty second row under it (#106/#107). */
+.grid[data-dynamic] {
+  justify-content: center;
+}
+
+.grid[data-dynamic] .row {
+  flex: 0 0 auto;
+}
+
+.grid[data-dynamic] .cell {
+  container-type: normal;
+}
+
+.grid[data-dynamic] .cell[data-fit-image] > [data-result-card] {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+}
+
+.grid[data-dynamic] .cell[data-fit-image] [data-result-media] {
+  flex: 0 0 auto;
+  aspect-ratio: var(--result-aspect);
+  max-height: none;
+}
+
+/* Mixed boards can still have a pending/error cell beside finalized images.
+   Its media has no intrinsic size, so give the card a usable floor instead of
+   letting the whole row shrink to the metadata line. */
+.grid[data-dynamic] .cell:not([data-fit-image]) > [data-result-card] {
+  min-height: 220px;
+}
+
+/* Widen both images in a narrow column when there is room to stack them. */
+@container result-sheet (max-width: 420px) and (min-height: 300px) {
+  .grid[data-landscape-pair] > .row {
+    flex-direction: column;
+  }
+}
+
+@supports (width: 1cqh) {
+  .cell[data-fit-image] > [data-result-card] {
+    --result-meta-height: 36px;
+    --result-caption-height: 0px;
+    --result-media-height: max(0px, 100cqh - var(--result-meta-height) - var(--result-caption-height) - 2px);
+    box-sizing: border-box;
+    flex: none;
+    align-self: center;
+    width: min(100%, calc(var(--result-media-height) * var(--result-aspect) + 2px));
+    /* Keep small frames usable for the duration badge and card actions. */
+    min-width: min(100%, 120px);
+    max-height: 100%;
+  }
+
+  .cell[data-fit-image] > [data-result-card]:has(> figcaption) {
+    --result-caption-height: 32px;
+  }
+
+  .cell[data-fit-image] [data-result-media] {
+    flex: 0 1 auto;
+    aspect-ratio: var(--result-aspect);
+    max-height: var(--result-media-height);
+  }
+
+  .cell[data-fit-image] .meta {
+    box-sizing: border-box;
+    height: var(--result-meta-height);
+    line-height: 17px;
+  }
+
+  .cell[data-fit-image] figcaption {
+    box-sizing: border-box;
+    height: var(--result-caption-height);
+  }
 }
 
 /* Too many cards for one screen: rows keep a readable height and the board scrolls. */
@@ -219,7 +310,7 @@
   transition: opacity 0.16s ease, background 0.16s ease;
 }
 
-.card:hover .moreButton,
+[data-result-card]:hover .moreButton,
 .moreButton:focus-visible {
   opacity: 1;
 }
@@ -407,8 +498,6 @@
   .board {
     padding: 48px 10px 12px;
   }
-  /* The planner already drops to narrower sheets on a narrow board; only the
-     gap needs to shrink with it. */
   .grid,
   .row {
     gap: 10px;

@@ -476,6 +476,12 @@
   max-width: 720px;
 }
 
+/* Both of these were plain Tailwind names. A plugin's class strings never reach
+   the app's compiled Tailwind build, so they were dead text — the stylesheet
+   audit in CI caught them (`classes with no stylesheet definition`). */
+.dshLeadingRelaxed { line-height: 1.6; }
+.dshSelfStart { align-self: flex-start; }
+
 /* Same silent-failure family as max-dshW560: these were never Tailwind classes,
    so long error strings ran past their column instead of ellipsising. */
 .dshMaxW240 { max-width: 240px; }

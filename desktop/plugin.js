@@ -2127,11 +2127,11 @@ function ChannelsView() {
                 children: [
                   jsx('div', { className: 'dshFs11 font-medium text-(--ui-text-secondary)', children: '还没有渠道' }),
                   jsx('div', {
-                    className: 'dshFs10 leading-relaxed text-(--ui-text-quaternary)',
+                    className: 'dshFs10 dshLeadingRelaxed text-(--ui-text-quaternary)',
                     children: '在右侧填 API 地址与密钥，保存后点「检测模型」，探测到的模型点一下就是默认模型。'
                   }),
                   jsx(Button, {
-                    className: 'self-start',
+                    className: 'dshSelfStart',
                     onClick: () => setForm(EMPTY_FORM),
                     size: 'xs',
                     variant: 'outline',

@@ -2816,18 +2816,18 @@ function HistoryView() {
 
 // ── templates ──────────────────────────────────────────────────────────────
 
+/* Templates are served as raw bytes by the plugin backend, on the same origin
+ * as ctx.rest, so an <img src> streams them and the browser caches them for us.
+ * The earlier shape pulled the same bytes base64-encoded through ctx.rest: a
+ * third more payload, a JSON round trip, and 441 images decoded on the main
+ * thread. Same auth (cookie), same cache directory server-side. */
+function templateImageUrl(source, caseId) {
+  return `/api/plugins/hermes-imagegen/templates/image/${encodeURIComponent(source)}/${encodeURIComponent(caseId)}`
+}
+
 function TemplateThumb({ source, caseId, className }) {
-  const query = useQuery({
-    queryKey: ['hermes-imagegen', 'template', source, caseId],
-    queryFn: () => api.rest(`/templates/image/${source}/${caseId}/inline`),
-    staleTime: Infinity,
-    gcTime: 30 * 60 * 1000,
-    retry: 1
-  })
-  if (query.isPending) {
-    return jsx(Skeleton, { className: cn('rounded-[3px]', className) })
-  }
-  if (query.error) {
+  const [failed, setFailed] = useState(false)
+  if (failed) {
     return jsx('div', {
       className: cn('flex items-center justify-center rounded-[3px] bg-(--ui-bg-tertiary) dshFs9 text-(--ui-text-quaternary)', className),
       children: '无图'
@@ -2835,8 +2835,10 @@ function TemplateThumb({ source, caseId, className }) {
   }
   return jsx('img', {
     alt: caseId,
-    className: cn('rounded-[3px] border border-(--ui-stroke-secondary) object-cover', className),
-    src: query.data?.data_url || ''
+    className: cn('rounded-[3px] border border-(--ui-stroke-secondary) bg-(--ui-bg-tertiary) object-cover', className),
+    loading: 'lazy',
+    src: templateImageUrl(source, caseId),
+    onError: () => setFailed(true)
   })
 }
 
@@ -2849,17 +2851,9 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
   // naturalHeight / naturalWidth of the hovered picture: the frame tracks the
   // image instead of padding it into a 4:3 box.
   const [previewAspect, setPreviewAspect] = useState(0)
-  const thumb = useQuery({
-    queryKey: ['hermes-imagegen', 'template', source, item.id],
-    queryFn: () => api.rest(`/templates/image/${source}/${item.id}/inline`),
-    staleTime: Infinity,
-    gcTime: 30 * 60 * 1000,
-    retry: 1
-  })
-  const thumbSrc = (thumb.data && thumb.data.data_url) || ''
 
   const schedulePreview = event => {
-    if (!thumbSrc) return
+    if (!item.id) return
     setPreview(event.currentTarget.getBoundingClientRect())
   }
   const cancelPreview = () => {
@@ -2915,14 +2909,14 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
           jsx(Button, { className: 'shrink-0', size: 'xs', variant: 'ghost', onClick: () => onUse(item), children: '用这条' })
         ]
       }),
-      previewBox && thumbSrc
+      previewBox
         ? jsx('div', {
             className: 'dshThumbPreview',
             style: { height: previewBox.height, left: previewBox.left, top: previewBox.top, width: previewBox.width },
             children: [
               jsx('img', {
                 alt: item.title || item.id,
-                src: thumbSrc,
+                src: templateImageUrl(source, item.id),
                 onLoad: event => {
                   const img = event.currentTarget
                   if (img.naturalWidth > 0) setPreviewAspect(img.naturalHeight / img.naturalWidth)

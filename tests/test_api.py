@@ -372,3 +372,26 @@ def test_ui_css_ships_every_surface_sheet(client):
     # HTTP cache replays the previous body: the plugin then runs NEW JavaScript (version
     # badge, new panels) while painting the OLD stylesheet, with no error anywhere.
     assert "no-store" in response.headers.get("cache-control", "")
+
+
+def test_template_image_serves_raw_bytes(client, monkeypatch):
+    """The desktop half points <img src> at this route instead of base64.
+
+    It has to answer with the actual bytes and a cacheable content type — the
+    whole point of moving off /inline is that the browser streams and caches it.
+    """
+    from imagegen_backend import templates as template_library
+
+    expected = png_bytes()
+
+    class FakeLibrary:
+        async def image(self, source_id, case_id):
+            assert (source_id, case_id) == ("vibeui", "444")
+            return expected, "image/png"
+
+    monkeypatch.setattr(template_library, "library", lambda: FakeLibrary())
+    response = client.get("/api/plugins/hermes-imagegen/templates/image/vibeui/444")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content == expected
+    assert "max-age" in response.headers["cache-control"]

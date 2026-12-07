@@ -2816,27 +2816,25 @@ function HistoryView() {
 
 // ── templates ──────────────────────────────────────────────────────────────
 
-function TemplateThumb({ source, caseId, className }) {
-  const query = useQuery({
-    queryKey: ['hermes-imagegen', 'template', source, caseId],
-    queryFn: () => api.rest(`/templates/image/${source}/${caseId}/inline`),
-    staleTime: Infinity,
-    gcTime: 30 * 60 * 1000,
-    retry: 1
-  })
-  if (query.isPending) {
-    return jsx(Skeleton, { className: cn('rounded-[3px]', className) })
-  }
-  if (query.error) {
+/* The template sources are plain public websites: their images answer 200 with
+ * `access-control-allow-origin: *` and a max-age/etag cache policy, so the
+ * renderer can point <img src> straight at them and let the browser cache.
+ * The backend resolves the URL (`imageUrl`) because only it knows the
+ * per-source quirks — vibeui repeats its base's own last path segment. */
+function TemplateThumb({ url, alt, className }) {
+  const [failed, setFailed] = useState(false)
+  if (!url || failed) {
     return jsx('div', {
       className: cn('flex items-center justify-center rounded-[3px] bg-(--ui-bg-tertiary) dshFs9 text-(--ui-text-quaternary)', className),
       children: '无图'
     })
   }
   return jsx('img', {
-    alt: caseId,
-    className: cn('rounded-[3px] border border-(--ui-stroke-secondary) object-cover', className),
-    src: query.data?.data_url || ''
+    alt: alt || '',
+    className: cn('rounded-[3px] border border-(--ui-stroke-secondary) bg-(--ui-bg-tertiary) object-cover', className),
+    loading: 'lazy',
+    src: url,
+    onError: () => setFailed(true)
   })
 }
 
@@ -2849,17 +2847,9 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
   // naturalHeight / naturalWidth of the hovered picture: the frame tracks the
   // image instead of padding it into a 4:3 box.
   const [previewAspect, setPreviewAspect] = useState(0)
-  const thumb = useQuery({
-    queryKey: ['hermes-imagegen', 'template', source, item.id],
-    queryFn: () => api.rest(`/templates/image/${source}/${item.id}/inline`),
-    staleTime: Infinity,
-    gcTime: 30 * 60 * 1000,
-    retry: 1
-  })
-  const thumbSrc = (thumb.data && thumb.data.data_url) || ''
 
   const schedulePreview = event => {
-    if (!thumbSrc) return
+    if (!item.imageUrl) return
     setPreview(event.currentTarget.getBoundingClientRect())
   }
   const cancelPreview = () => {
@@ -2891,7 +2881,7 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
     onMouseEnter: schedulePreview,
     onMouseLeave: cancelPreview,
     children: [
-      jsx(TemplateThumb, { className: 'dshAspect43 w-full', caseId: item.id, source }),
+      jsx(TemplateThumb, { alt: item.title || item.id, className: 'dshAspect43 w-full', url: item.imageUrl }),
       jsx('button', {
         className: 'line-clamp-1 text-left dshFs11 font-medium hover:underline',
         onClick: () => setExpanded(value => !value),
@@ -2915,14 +2905,14 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
           jsx(Button, { className: 'shrink-0', size: 'xs', variant: 'ghost', onClick: () => onUse(item), children: '用这条' })
         ]
       }),
-      previewBox && thumbSrc
+      previewBox && item.imageUrl
         ? jsx('div', {
             className: 'dshThumbPreview',
             style: { height: previewBox.height, left: previewBox.left, top: previewBox.top, width: previewBox.width },
             children: [
               jsx('img', {
                 alt: item.title || item.id,
-                src: thumbSrc,
+                src: item.imageUrl,
                 onLoad: event => {
                   const img = event.currentTarget
                   if (img.naturalWidth > 0) setPreviewAspect(img.naturalHeight / img.naturalWidth)
@@ -2993,7 +2983,7 @@ function InspirationPanel() {
             onClick: () => useCase(item),
             title: item.title || item.prompt || item.id,
             type: 'button',
-            children: jsx(TemplateThumb, { caseId: item.id, className: 'dshCaseThumb', source })
+            children: jsx(TemplateThumb, { alt: item.title || item.id, className: 'dshCaseThumb', url: item.imageUrl })
           }, `${item.id ?? index}`)
         : jsx('div', {
             className: 'dshCaseCard',

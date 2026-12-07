@@ -20,6 +20,7 @@ import {
   GlyphSpinner,
   Input,
   PALETTE_AREA,
+  ScrollArea,
   SegmentedControl,
   Select,
   SelectContent,
@@ -27,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
   Separator,
+  Skeleton,
   Switch,
   Textarea,
   Tip,
@@ -84,6 +86,10 @@ const $references = atom([])
 // that its pixel size matches the first reference image).
 const $mask = atom('')
 const $job = atom(null)
+// What the centre column is showing: the live job, a history row, or nothing
+// (nothing = the case grid). Upstream treats that column as a preview pane —
+// clicking a history card loads that run into it.
+const $preview = atom(null)
 const $error = atom('')
 const $busy = atom(false)
 const $version = atom('')
@@ -217,6 +223,7 @@ async function startJob() {
     }
     const response = await api.rest('/jobs', { method: 'POST', body, timeoutMs: 30000 })
     $job.set(response.job)
+    $preview.set({ kind: 'job' })
   } catch (error) {
     $error.set(errorText(error))
   } finally {
@@ -237,20 +244,45 @@ async function cancelJob() {
 
 function useJobPolling() {
   const job = useValue($job)
+  const queryClient = useQueryClient()
   const jobId = job && isRunning(job) ? job.id : ''
+  const finishedId = job && job.id && !isRunning(job) ? job.id : ''
+  const startedId = job && job.id && isRunning(job) ? job.id : ''
+
+  // The backend inserts the history row the moment a run is created (status
+  // "running"), so the rail can show work in progress — it just has to refetch.
   useEffect(() => {
-    if (!jobId) return undefined
-    return api.setInterval(async () => {
-      const current = $job.get()
-      if (!current || current.id !== jobId || !isRunning(current)) return
-      try {
-        const response = await api.rest(`/jobs/${jobId}`)
-        if (response.job) $job.set(response.job)
-      } catch {
-        /* transient read failure: keep the interval, the next tick retries */
-      }
-    }, 1200)
-  }, [jobId])
+    if (!startedId) return
+    queryClient.invalidateQueries({ queryKey: ['hermes-imagegen', 'history-rail'] })
+    queryClient.invalidateQueries({ queryKey: ['hermes-imagegen', 'history'] })
+  }, [startedId, queryClient])
+
+  // A finished job adds a row to /history. Nothing else refetches that query, so
+  // the rail kept showing pre-run records until it was refreshed by hand.
+  useEffect(() => {
+    if (!finishedId) return
+    queryClient.invalidateQueries({ queryKey: ['hermes-imagegen', 'history-rail'] })
+    queryClient.invalidateQueries({ queryKey: ['hermes-imagegen', 'history'] })
+  }, [finishedId, queryClient])
+
+  // TanStack Query owns the poll: it stops the moment the id goes away (the job is
+  // no longer running), retries transient read failures itself, and tears the
+  // timer down on unmount. The hand-rolled api.setInterval did none of that.
+  const query = useQuery({
+    queryKey: ['hermes-imagegen', 'job', jobId || 'none'],
+    queryFn: () => api.rest(`/jobs/${jobId}`),
+    enabled: Boolean(jobId),
+    refetchInterval: jobId ? 1200 : false,
+    refetchOnWindowFocus: false,
+    staleTime: 0,
+    gcTime: 0
+  })
+
+  useEffect(() => {
+    const next = query.data && query.data.job
+    if (!next || next.id !== jobId) return
+    $job.set(next)
+  }, [query.data, jobId])
 }
 
 // ── image rendering ────────────────────────────────────────────────────────
@@ -449,7 +481,7 @@ function useBoardClock(active) {
 }
 
 /** Full-frame viewer: arrows page through this run, Escape closes. */
-function BoardLightbox({ images, index, onChange, onClose }) {
+function BoardLightbox({ images, index, onChange, onClose, archiveId = '' }) {
   const current = images[index] || ''
   useEffect(() => {
     const onKey = event => {
@@ -472,15 +504,100 @@ function BoardLightbox({ images, index, onChange, onClose }) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [images.length, index, onChange, onClose])
 
+  const stop = event => event.stopPropagation()
+  // Keyboard worked but nothing was visible: a viewer with no buttons reads as a
+  // dead end. Every action the keys do is now a real button.
   return jsxs('div', {
     className: 'ig-lightbox',
     onMouseDown: onClose,
     children: [
-      jsx('img', { alt: '', draggable: false, src: current, onMouseDown: event => event.stopPropagation() }),
+      jsx('img', { alt: '', draggable: false, src: current, onMouseDown: stop }),
+      jsx('button', {
+        'aria-label': '关闭',
+        className: 'dshLightboxClose',
+        onClick: event => {
+          stop(event)
+          onClose()
+        },
+        title: '关闭 (Esc)',
+        type: 'button',
+        children: '×'
+      }),
+      images.length > 1
+        ? jsx('button', {
+            'aria-label': '上一张',
+            className: 'dshLightboxNav dshLightboxPrev',
+            onClick: event => {
+              stop(event)
+              onChange((index - 1 + images.length) % images.length)
+            },
+            title: '上一张 (←)',
+            type: 'button',
+            children: '‹'
+          })
+        : null,
+      images.length > 1
+        ? jsx('button', {
+            'aria-label': '下一张',
+            className: 'dshLightboxNav dshLightboxNext',
+            onClick: event => {
+              stop(event)
+              onChange((index + 1) % images.length)
+            },
+            title: '下一张 (→)',
+            type: 'button',
+            children: '›'
+          })
+        : null,
+      jsxs('div', {
+        className: 'dshLightboxBar',
+        onMouseDown: stop,
+        children: [
+          jsx('button', {
+            className: 'dshLightboxAction',
+            onClick: () => saveDataUrl(current, `imagegen-${index + 1}.png`),
+            type: 'button',
+            children: '下载这一张'
+          }),
+          images.length > 1
+            ? jsx('button', {
+                className: 'dshLightboxAction',
+                onClick: async event => {
+                  // <a download> goes through Chromium's save dialog, so saving N
+                  // pictures one by one asked N times. One archive => one dialog.
+                  if (!archiveId) {
+                    images.forEach((dataUrl, position) => {
+                      window.setTimeout(() => saveDataUrl(dataUrl, `imagegen-${position + 1}.png`), position * 350)
+                    })
+                    return
+                  }
+                  const button = event.currentTarget
+                  button.disabled = true
+                  try {
+                    const bundle = await api.rest(`/history/${archiveId}/archive`)
+                    if (bundle && bundle.data_url) saveDataUrl(bundle.data_url, bundle.filename || 'imagegen.zip')
+                  } catch (error) {
+                    // The archive route ships with the backend; an older gateway
+                    // answers 404. Degrade to one save per picture rather than
+                    // failing the button outright.
+                    images.forEach((dataUrl, position) => {
+                      window.setTimeout(() => saveDataUrl(dataUrl, `imagegen-${position + 1}.png`), position * 400)
+                    })
+                    $error.set(errorText(error))
+                  } finally {
+                    button.disabled = false
+                  }
+                },
+                type: 'button',
+                children: `全部下载 (${images.length})`
+              })
+            : null
+        ]
+      }),
       images.length > 1
         ? jsxs('span', {
             className: 'ig-lightboxCount',
-            children: [`${index + 1} / ${images.length}`, ' ←/→ 切换 · Esc 关闭']
+            children: [index + 1, ' / ', images.length, '  ←/→ 切换 · Esc 关闭']
           })
         : null
     ]
@@ -488,6 +605,66 @@ function BoardLightbox({ images, index, onChange, onClose }) {
 }
 
 /** The one menu every generated image opens (right-click or "…"). */
+
+/** Fetches every finished image of the job once and keeps the data URLs. */
+function useBoardImages(job) {
+  const queryClient = useQueryClient()
+  const ids = ((job && job.images) || []).map(image => image.id)
+  const key = ids.join(',')
+  const [urls, setUrls] = useState({})
+
+  useEffect(() => {
+    if (!key) return undefined
+    let alive = true
+    Promise.all(
+      ids.map(id =>
+        queryClient
+          .fetchQuery({
+            queryKey: ['hermes-imagegen', 'image', id],
+            queryFn: () => api.rest(`/files/${id}/inline`),
+            staleTime: Infinity,
+            gcTime: 30 * 60 * 1000
+          })
+          .then(data => [id, (data && data.data_url) || ''])
+          .catch(() => [id, ''])
+      )
+    ).then(pairs => {
+      if (alive) setUrls(Object.fromEntries(pairs))
+    })
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, queryClient])
+
+  return urls
+}
+
+// A 7.5MB PNG becomes a ~10MB base64 string, and Chromium can leave a 0-byte
+// file behind when a `data:` URL meets the "Save as" dialog (#108). Keep the
+// bytes in the blob store and revoke the object URL later — the save dialog
+// reads it asynchronously, so revoking immediately is the other way to end up
+// with an empty file.
+function saveDataUrl(dataUrl, filename) {
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) return
+  const header = dataUrl.slice(0, comma)
+  const binary = atob(dataUrl.slice(comma + 1))
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  const mime = /data:([^;]+)/.exec(header)
+  const blob = new Blob([bytes], { type: mime ? mime[1] : 'image/png' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.rel = 'noopener'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+}
+
 function ImageActionMenu({ x, y, groups, label, onClose }) {
   const menuRef = useRef(null)
   const [position, setPosition] = useState({ left: x, top: y })
@@ -576,65 +753,6 @@ function ImageActionMenu({ x, y, groups, label, onClose }) {
       )
     })
   })
-}
-
-/** Fetches every finished image of the job once and keeps the data URLs. */
-function useBoardImages(job) {
-  const queryClient = useQueryClient()
-  const ids = ((job && job.images) || []).map(image => image.id)
-  const key = ids.join(',')
-  const [urls, setUrls] = useState({})
-
-  useEffect(() => {
-    if (!key) return undefined
-    let alive = true
-    Promise.all(
-      ids.map(id =>
-        queryClient
-          .fetchQuery({
-            queryKey: ['hermes-imagegen', 'image', id],
-            queryFn: () => api.rest(`/files/${id}/inline`),
-            staleTime: Infinity,
-            gcTime: 30 * 60 * 1000
-          })
-          .then(data => [id, (data && data.data_url) || ''])
-          .catch(() => [id, ''])
-      )
-    ).then(pairs => {
-      if (alive) setUrls(Object.fromEntries(pairs))
-    })
-    return () => {
-      alive = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, queryClient])
-
-  return urls
-}
-
-// A 7.5MB PNG becomes a ~10MB base64 string, and Chromium can leave a 0-byte
-// file behind when a `data:` URL meets the "Save as" dialog (#108). Keep the
-// bytes in the blob store and revoke the object URL later — the save dialog
-// reads it asynchronously, so revoking immediately is the other way to end up
-// with an empty file.
-function saveDataUrl(dataUrl, filename) {
-  const comma = dataUrl.indexOf(',')
-  if (comma < 0) return
-  const header = dataUrl.slice(0, comma)
-  const binary = atob(dataUrl.slice(comma + 1))
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
-  const mime = /data:([^;]+)/.exec(header)
-  const blob = new Blob([bytes], { type: mime ? mime[1] : 'image/png' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.rel = 'noopener'
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
 function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry, size, onImageLoad }) {
@@ -767,8 +885,12 @@ function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry, size, onImage
   })
 }
 
-function ResultBoard() {
-  const job = useValue($job)
+function ResultBoard({ record = null }) {
+  const liveJob = useValue($job)
+  // A history row and a live job carry the same fields (images/params/status/
+  // model/channel_name/created_at), so one board renders both.
+  const job = record || liveJob
+  const isHistory = Boolean(record)
   const draft = useValue($draft)
   const settings = useValue($settings)
   useJobPolling()
@@ -966,8 +1088,13 @@ function ResultBoard() {
           jsxs('div', {
             className: 'heading',
             children: [
-              jsx('strong', { children: running ? '正在生成' : '本次结果' }),
-              jsx('span', { className: 'count', children: String(cards.length) })
+              jsx('strong', {
+                children: running ? '正在生成' : isHistory ? '历史记录' : '本次结果'
+              }),
+              jsx('span', { className: 'count', children: String(cards.length) }),
+              isHistory && job.created_at
+                ? jsx('span', { className: 'dshBoardStamp', children: formatStamp(job.created_at) })
+                : null
             ]
           }),
           jsxs('div', {
@@ -976,6 +1103,16 @@ function ResultBoard() {
               running ? jsx('button', { className: 'dshTool', onClick: cancelJob, type: 'button', children: '取消' }) : null,
               cards.length > 0 && !running
                 ? jsx('button', { className: 'dshTool', onClick: retry, type: 'button', children: '重新生成' })
+                : null,
+              // The centre column is one slot shared with the case grid; without this
+              // the cases became unreachable until the app was reloaded.
+              !running
+                ? jsx('button', {
+                    className: 'dshTool',
+                    onClick: () => { $preview.set(null); haptic('tap') },
+                    type: 'button',
+                    children: '灵感案例'
+                  })
                 : null
             ]
           })
@@ -1032,6 +1169,7 @@ function ResultBoard() {
         : null,
       preview !== null
         ? jsx(BoardLightbox, {
+            archiveId: isHistory ? job.id : (job && job.generation_id) || '',
             images: previewUrls,
             index: preview.index,
             onChange: index => setPreview({ index }),
@@ -1125,7 +1263,7 @@ function MaskPainter({ reference, initialMask, onClose, onDone }) {
         className: 'flex flex-wrap items-center gap-2',
         children: [
           jsx('span', { className: 'font-medium', children: '画遮罩：涂过的地方才会被改，其余保持原图' }),
-          jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: `尺寸 ${canvasRef.current ? canvasRef.current.width + '×' + canvasRef.current.height : '读取中'} · 必须与第一张参考图一致` }),
+          jsx('span', { className: 'dshFs10 text-(--ui-text-quaternary)', children: `尺寸 ${canvasRef.current ? canvasRef.current.width + '×' + canvasRef.current.height : '读取中'} · 必须与第一张参考图一致` }),
           jsx('span', { className: 'flex-1' }),
           jsx('span', { children: '笔刷' }),
           jsx('input', {
@@ -1140,7 +1278,7 @@ function MaskPainter({ reference, initialMask, onClose, onDone }) {
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: onClose, children: '取消' })
         ]
       }),
-      error ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-danger)', children: error }) : null,
+      error ? jsx('div', { className: 'dshFs11 text-(--ui-danger)', children: error }) : null,
       jsx('div', {
         className: 'relative min-h-0 flex-1 overflow-auto rounded border border-(--ui-stroke-secondary) p-2',
         children: jsxs('div', {
@@ -1194,7 +1332,7 @@ function ReferenceStrip() {
     className: 'flex flex-col gap-1.5',
     children: [
       jsxs('div', {
-        className: 'flex items-center justify-between text-[0.6875rem] text-(--ui-text-tertiary)',
+        className: 'flex items-center justify-between dshFs11 text-(--ui-text-tertiary)',
         children: [
           jsxs('div', {
             className: 'flex items-center gap-2',
@@ -1247,7 +1385,7 @@ function ReferenceStrip() {
                 jsx('img', { alt: reference.name, className: 'h-full w-full object-cover', src: reference.dataUrl }),
                 jsx('button', {
                   'aria-label': '移除参考图',
-                  className: 'absolute top-0 right-0 hidden bg-black/60 px-1 text-[10px] text-white group-hover:block',
+                  className: 'absolute top-0 right-0 hidden bg-black/60 px-1 dshFs10 text-white group-hover:block',
                   onClick: () => remove(reference.id),
                   type: 'button',
                   children: '×'
@@ -1266,7 +1404,7 @@ function ReferenceStrip() {
         ]
       }),
       jsx('div', {
-        className: 'text-[0.625rem] text-(--ui-text-quaternary)',
+        className: 'dshFs10 text-(--ui-text-quaternary)',
         children: '支持拖拽、粘贴（在提示词框里 Ctrl/⌘+V）与多选；单张 ≤ 10MB'
       }),
       painting && references[0]
@@ -1289,42 +1427,39 @@ function ReferenceStrip() {
 
 // ── DSH-faithful studio chrome ─────────────────────────────────────────────
 
-function DshChip({ active, children, disabled, onClick }) {
-  return jsx('button', {
-    className: 'dshChip',
-    disabled: Boolean(disabled),
-    onClick,
-    type: 'button',
-    ...(active ? { 'data-active': '' } : {}),
-    children
-  })
+/** Full-width body for a `ScrollArea`.
+ *
+ * Radix puts a `display: table` box between the scroll viewport and whatever
+ * children a ScrollArea is given, so a flex/grid container used as the direct
+ * child gets blockified and its columns collapse. This wrapper adds the one
+ * plain block in between — pass the real layout classes to it. */
+function ScrollBody({ className, children }) {
+  return jsx('div', { children: jsx('div', { className, children }) })
 }
 
-function DshChipGrid({ label, options, value, onSelect, hint }) {
+/** A labelled parameter field: caption, one control, optional hint.
+ *
+ * Layout only — the control itself is always an SDK component (`Select`,
+ * `SegmentedControl`, `Textarea`…), so the field needs no hand-written chrome. */
+function ParamField({ label, hint, children }) {
   return jsxs('div', {
-    className: 'dshField',
+    className: 'flex flex-col gap-1.5',
     children: [
-      jsx('span', { className: 'dshLabel', children: label }),
-      jsx('div', {
-        className: 'dshChips',
-        children: options.map(option =>
-          jsx(
-            DshChip,
-            {
-              active: String(option.id) === String(value),
-              onClick: () => onSelect(option.id),
-              children: option.label
-            },
-            String(option.id)
-          )
-        )
+      jsx('span', {
+        className: 'dshFs11 font-semibold text-(--ui-text-secondary)',
+        children: label
       }),
-      hint ? jsx('span', { className: 'dshHint', children: hint }) : null
+      jsx('div', { className: 'flex flex-col gap-1.5', children }),
+      hint
+        ? jsx('span', { className: 'dshFs10 leading-snug text-(--ui-text-quaternary)', children: hint })
+        : null
     ]
   })
 }
 
-function StudioRailItem({ record, onOpen }) {
+/** One history record in the rail: native skeleton while the thumb loads,
+ * token-coloured utilities for the card itself (no bespoke stylesheet). */
+function StudioRailItem({ record, onOpen, selected }) {
   const first = (record.images && record.images[0]) || null
   const query = useQuery({
     queryKey: ['hermes-imagegen', 'image', first ? first.id : 'none'],
@@ -1333,23 +1468,44 @@ function StudioRailItem({ record, onOpen }) {
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000
   })
-  const thumb = first && query.data && query.data.data_url
-    ? jsx('img', { alt: '', className: 'dshRailThumb', decoding: 'async', loading: 'lazy', src: query.data.data_url })
-    : jsx('div', { className: 'dshRailThumbEmpty', children: '—' })
+
+  let thumb = jsx('div', { className: 'grid size-12 place-items-center rounded-md bg-(--ui-bg-tertiary) dshFs10 text-(--ui-text-quaternary)', children: '—' })
+  if (first && query.isPending) {
+    thumb = jsx(Skeleton, { className: 'size-12 rounded-md' })
+  } else if (query.data && query.data.data_url) {
+    thumb = jsx('img', { alt: '', className: 'size-12 rounded-md bg-(--ui-bg-tertiary) object-cover', decoding: 'async', loading: 'lazy', src: query.data.data_url })
+  }
+  // Upstream marks the batch size on the thumbnail corner: one card is one RUN,
+  // and "4 张" is how you tell how many pictures are behind it.
+  const total = (record.images && record.images.length) || Number(record.params && record.params.n) || 0
+  if (total > 0) {
+    thumb = jsxs('span', {
+      className: 'relative inline-flex',
+      children: [
+        thumb,
+        jsx('span', { className: 'dshRailCount', children: String(total) })
+      ]
+    })
+  }
+  const active = Boolean(selected)
+  const running = record.status === 'running' || record.status === 'queued'
 
   return jsxs('button', {
-    className: 'dshRailItem',
+    className: active ? 'dshRailItem dshRailItem-active' : 'dshRailItem',
     onClick: () => onOpen(record),
+    'aria-current': active ? 'true' : undefined,
     type: 'button',
     children: [
       thumb,
       jsxs('span', {
-        className: 'dshRailText',
+        className: 'flex min-w-0 flex-col gap-0.5',
         children: [
-          jsx('span', { className: 'dshRailTitle', children: record.prompt || '无提示词' }),
+          jsx('span', { className: 'truncate text-xs text-(--ui-text-primary)', children: record.prompt || '无提示词' }),
           jsx('span', {
-            className: 'dshRailMeta',
-            children: `${record.mode === 'edit' ? '图生图' : '文生图'} · ${formatStamp(record.created_at)}`
+            className: 'truncate dshFs10 text-(--ui-text-quaternary)',
+            children: running
+              ? `${record.mode === 'edit' ? '图生图' : '文生图'} · 生成中…`
+              : `${record.mode === 'edit' ? '图生图' : '文生图'} · ${record.model || ''} · ${total || 0} 张 · ${formatStamp(record.created_at)}`
           })
         ]
       })
@@ -1357,7 +1513,60 @@ function StudioRailItem({ record, onOpen }) {
   })
 }
 
+/** Rail placeholder rows — same shape as a loaded row, so nothing jumps. */
+function RailSkeleton() {
+  return jsxs('div', {
+    className: 'grid dshGridRail items-center gap-2 rounded-md border border-(--ui-stroke-secondary) p-1.5',
+    children: [
+      jsx(Skeleton, { className: 'size-12 rounded-md' }),
+      jsxs('div', {
+        className: 'flex min-w-0 flex-1 flex-col gap-1',
+        children: [jsx(Skeleton, { className: 'h-2 w-full' }), jsx(Skeleton, { className: 'h-2 w-24' })]
+      })
+    ]
+  })
+}
+
+/** The centre column: case grid when nothing is selected, otherwise the run it
+ * points at — the live job or any history record, running or finished. */
+function PreviewPane() {
+  const preview = useValue($preview)
+  const recordId = preview && preview.kind === 'record' ? preview.id : ''
+  const query = useQuery({
+    queryKey: ['hermes-imagegen', 'record', recordId || 'none'],
+    queryFn: () => api.rest(`/history/${recordId}`),
+    enabled: Boolean(recordId),
+    staleTime: Infinity
+  })
+
+  if (!preview) return jsx(InspirationPanel, {})
+  if (preview.kind === 'job') return jsx(ResultBoard, {})
+
+  if (query.isPending) {
+    return jsxs('div', {
+      className: 'dshCol gap-3 p-4',
+      children: [
+        jsx(Skeleton, { className: 'h-3 w-40' }),
+        jsx(Skeleton, { className: 'dshMinH240 w-full rounded-lg' })
+      ]
+    })
+  }
+  if (query.error) {
+    return jsx(EmptyState, {
+      className: 'min-h-0 py-10',
+      description: errorText(query.error),
+      title: '这条记录打不开'
+    })
+  }
+  const record = (query.data && query.data.generation) || null
+  if (!record) {
+    return jsx(EmptyState, { className: 'min-h-0 py-10', description: '记录不存在', title: '没有内容' })
+  }
+  return jsx(ResultBoard, { record })
+}
+
 function StudioRail({ onOpen }) {
+  const preview = useValue($preview)
   const query = useQuery({
     queryKey: ['hermes-imagegen', 'history-rail'],
     queryFn: () => api.rest('/history?limit=8&offset=0'),
@@ -1365,29 +1574,54 @@ function StudioRail({ onOpen }) {
   })
   const records = (query.data && query.data.items) || []
 
+  let body = jsx(EmptyState, {
+    className: 'min-h-0 py-6',
+    description: '生成后会自动出现在这里。',
+    title: '还没有记录'
+  })
+  if (query.isPending) {
+    body = jsxs('div', {
+      className: 'flex flex-col gap-2',
+      children: [0, 1, 2].map(index => jsx(RailSkeleton, {}, `rail-skeleton-${index}`))
+    })
+  } else if (records.length > 0) {
+    body = jsx(ScrollArea, {
+      className: 'min-h-0 flex-1',
+      children: jsx(ScrollBody, {
+        className: 'flex flex-col gap-2 pr-1',
+        children: records.map(record =>
+          jsx(
+            StudioRailItem,
+            {
+              onOpen,
+              record,
+              selected: Boolean(preview && preview.kind === 'record' && preview.id === record.id)
+            },
+            record.id
+          )
+        )
+      })
+    })
+  }
+
   return jsxs('aside', {
     className: 'dshCol dshRail',
     children: [
       jsxs('div', {
-        className: 'dshRailHead',
+        className: 'flex items-center gap-2 text-xs font-semibold text-(--ui-text-primary)',
         children: [
           jsx('span', { children: '历史记录' }),
-          jsx('button', {
-            className: 'dshTool',
+          jsx('span', { className: 'flex-1' }),
+          jsx(Button, {
+            disabled: query.isFetching,
             onClick: () => query.refetch(),
-            type: 'button',
+            size: 'xs',
+            variant: 'ghost',
             children: '刷新'
           })
         ]
       }),
-      records.length === 0
-        ? jsx('div', {
-            className: 'dshRailEmpty',
-            children: query.isPending ? '读取中…' : '还没有记录。生成后会自动出现在这里。'
-          })
-        : records.map(record =>
-            jsx(StudioRailItem, { onOpen, record }, record.id)
-          )
+      body
     ]
   })
 }
@@ -1512,177 +1746,229 @@ function StudioView() {
           jsxs('div', {
             className: 'dshCol dshConfig',
             children: [
-              jsx(SegmentedControl, {
-                onChange: mode => patchDraft({ mode }),
-                options: MODES,
-                value: draft.mode
-              }),
-              jsxs('div', {
-                className: 'dshPromptBox',
-                children: [
-                  jsx('textarea', {
-                    className: 'dshPrompt',
-                    maxLength: 2000,
-                    onChange: event => patchDraft({ prompt: event.target.value }),
-                    onPaste: event => {
-                      const files = Array.from(event.clipboardData?.files || [])
-                      if (files.length > 0 && draft.mode === 'edit') {
-                        event.preventDefault()
-                        addReferenceFiles(files, $references.get()).then(added => {
-                          if (added.length > 0) $references.set([...$references.get(), ...added])
+              jsx(ScrollArea, {
+                className: 'min-h-0 flex-1',
+                children: jsxs(ScrollBody, {
+                  className: 'flex flex-col gap-3 pr-1',
+                  children: [
+                    jsx(SegmentedControl, {
+                      className: 'w-full',
+                      onChange: mode => patchDraft({ mode }),
+                      options: MODES,
+                      value: draft.mode
+                    }),
+                    jsxs('div', {
+                      className: 'flex flex-col gap-1',
+                      children: [
+                        jsx(Textarea, {
+                          className: 'dshMinH128',
+                          maxLength: 2000,
+                          onChange: event => patchDraft({ prompt: event.target.value }),
+                          onPaste: event => {
+                            const files = Array.from(event.clipboardData?.files || [])
+                            if (files.length > 0 && draft.mode === 'edit') {
+                              event.preventDefault()
+                              addReferenceFiles(files, $references.get()).then(added => {
+                                if (added.length > 0) $references.set([...$references.get(), ...added])
+                              })
+                            }
+                          },
+                          placeholder: draft.mode === 'edit' ? '描述要怎么改这张图…' : '描述你想要的画面…',
+                          value: draft.prompt
+                        }),
+                        jsx('div', {
+                          className: 'flex justify-end',
+                          children: jsx('span', {
+                            className: 'dshFs10 text-(--ui-text-quaternary)',
+                            children: `${draft.prompt.length}/2000`
+                          })
                         })
-                      }
-                    },
-                    placeholder: draft.mode === 'edit' ? '描述要怎么改这张图…' : '描述你想要的画面…',
-                    value: draft.prompt
-                  }),
-                  jsx('span', {
-                    className: 'dshPromptCount',
-                    children: `${draft.prompt.length}/2000`
-                  })
-                ]
-              }),
-              jsxs('div', {
-                className: 'dshPromptTools',
-                children: [
-                  jsx(Select, {
-                    value: draft.promptModel || '__auto__',
-                    onValueChange: value => patchDraft({ promptModel: value === '__auto__' ? '' : value }),
-                    children: [
-                      jsx(SelectTrigger, { className: 'h-7 w-[120px] text-[0.6875rem]', children: jsx(SelectValue, { placeholder: '提示词模型' }) }),
-                      jsx(SelectContent, {
+                      ]
+                    }),
+                    jsxs('div', {
+                      className: 'flex flex-wrap items-center gap-1',
+                      children: [
+                        jsx(Select, {
+                          value: draft.promptModel || '__auto__',
+                          onValueChange: value => patchDraft({ promptModel: value === '__auto__' ? '' : value }),
+                          children: [
+                            jsx(SelectTrigger, { className: 'h-7 dshW120', size: 'xs', children: jsx(SelectValue, { placeholder: '提示词模型' }) }),
+                            jsx(SelectContent, {
+                              children: [
+                                jsx(SelectItem, { value: '__auto__', children: '自动' }),
+                                ...promptModels.map(model => jsx(SelectItem, { value: model, children: model }, model))
+                              ]
+                            })
+                          ]
+                        }),
+                        jsx(Tip, {
+                          label: '用渠道里的文本模型把提示词扩写得更具体（温度 0.7）',
+                          children: jsx(Button, {
+                            disabled: Boolean(promptBusy),
+                            onClick: () => promptAction('enhance'),
+                            size: 'xs',
+                            variant: 'ghost',
+                            children: promptBusy === 'enhance' ? '增强中…' : '增强'
+                          })
+                        }),
+                        jsx(Tip, {
+                          label: '保持用途与事实不变，润色措辞、补视觉细节（温度 0.35）',
+                          children: jsx(Button, {
+                            disabled: Boolean(promptBusy),
+                            onClick: () => promptAction('polish'),
+                            size: 'xs',
+                            variant: 'ghost',
+                            children: promptBusy === 'polish' ? '润色中…' : '润色'
+                          })
+                        }),
+                        jsx(Tip, {
+                          label: '读参考图反推一段能复现它的提示词（需要至少一张参考图）',
+                          children: jsx(Button, {
+                            disabled: Boolean(promptBusy) || references.length === 0,
+                            onClick: () => promptAction('reverse'),
+                            size: 'xs',
+                            variant: 'ghost',
+                            children: promptBusy === 'reverse' ? '反推中…' : '反推'
+                          })
+                        })
+                      ]
+                    }),
+                    promptError
+                      ? jsx('span', { className: 'dshFs11 leading-snug text-(--ui-danger)', children: promptError })
+                      : null,
+                    draft.mode === 'edit' ? jsx(ReferenceStrip, {}) : null,
+                    jsx(Separator, {}),
+                    jsx(ParamField, {
+                      label: '尺寸',
+                      children: jsx(Select, {
+                        onValueChange: size => patchDraft({ size }),
+                        value: draft.size,
                         children: [
-                          jsx(SelectItem, { value: '__auto__', children: '自动' }),
-                          ...promptModels.map(model => jsx(SelectItem, { value: model, children: model }, model))
-                        ]
-                      })
-                    ]
-                  }),
-                  jsx(Tip, {
-                    label: '用渠道里的文本模型把提示词扩写得更具体（温度 0.7）',
-                    children: jsx('button', {
-                      className: 'dshTool',
-                      disabled: Boolean(promptBusy),
-                      onClick: () => promptAction('enhance'),
-                      type: 'button',
-                      children: promptBusy === 'enhance' ? '增强中…' : '增强'
-                    })
-                  }),
-                  jsx(Tip, {
-                    label: '保持用途与事实不变，润色措辞、补视觉细节（温度 0.35）',
-                    children: jsx('button', {
-                      className: 'dshTool',
-                      disabled: Boolean(promptBusy),
-                      onClick: () => promptAction('polish'),
-                      type: 'button',
-                      children: promptBusy === 'polish' ? '润色中…' : '润色'
-                    })
-                  }),
-                  jsx(Tip, {
-                    label: '读参考图反推一段能复现它的提示词（需要至少一张参考图）',
-                    children: jsx('button', {
-                      className: 'dshTool',
-                      disabled: Boolean(promptBusy) || references.length === 0,
-                      onClick: () => promptAction('reverse'),
-                      type: 'button',
-                      children: promptBusy === 'reverse' ? '反推中…' : '反推'
-                    })
-                  })
-                ]
-              }),
-              promptError ? jsx('div', { className: 'dshError', children: promptError }) : null,
-              draft.mode === 'edit' ? jsx(ReferenceStrip, {}) : null,
-              jsx(DshChipGrid, {
-                label: '尺寸',
-                onSelect: size => patchDraft({ size }),
-                options: ratioOptions,
-                value: draft.size
-              }),
-              jsx(DshChipGrid, {
-                label: '清晰度',
-                onSelect: quality => patchDraft({ quality }),
-                options: QUALITIES,
-                value: draft.quality
-              }),
-              jsx(DshChipGrid, {
-                label: '生成数量',
-                onSelect: value => patchDraft({ n: Number(value) }),
-                options: COUNTS,
-                value: String(draft.n)
-              }),
-              jsxs('div', {
-                className: 'dshField',
-                children: [
-                  jsx('span', { className: 'dshLabel', children: '模型' }),
-                  jsx(Select, {
-                    value: channel ? channel.id : '',
-                    onValueChange: id => {
-                      const next = channels.find(item => item.id === id)
-                      patchDraft({ channelId: id, model: next ? next.default_model || (next.models || [])[0] || '' : '' })
-                    },
-                    children: [
-                      jsx(SelectTrigger, { className: 'h-9 w-full text-xs', children: jsx(SelectValue, { placeholder: '选择渠道' }) }),
-                      jsx(SelectContent, {
-                        children: channels.map(item =>
-                          jsx(SelectItem, { value: item.id, children: item.name || item.id }, item.id)
-                        )
-                      })
-                    ]
-                  }),
-                  models.length > 0
-                    ? jsx(Select, {
-                        value: draft.model,
-                        onValueChange: model => patchDraft({ model }),
-                        children: [
-                          jsx(SelectTrigger, { className: 'h-9 w-full text-xs', children: jsx(SelectValue, { placeholder: '选择模型' }) }),
+                          jsx(SelectTrigger, { className: 'h-8 w-full', children: jsx(SelectValue, { placeholder: '选择尺寸' }) }),
                           jsx(SelectContent, {
-                            children: models.map(model => jsx(SelectItem, { value: model, children: model }, model))
+                            children: ratioOptions.map(option =>
+                              jsx(SelectItem, { value: option.id, children: option.label }, option.id)
+                            )
                           })
                         ]
                       })
-                    : jsxs('span', {
-                        className: 'dshHint',
+                    }),
+                    jsx(ParamField, {
+                      label: '清晰度',
+                      children: jsx(SegmentedControl, {
+                        className: 'w-full',
+                        onChange: quality => patchDraft({ quality }),
+                        options: QUALITIES,
+                        value: draft.quality
+                      })
+                    }),
+                    jsx(ParamField, {
+                      label: '生成数量',
+                      children: jsx(SegmentedControl, {
+                        className: 'w-full',
+                        onChange: value => patchDraft({ n: Number(value) }),
+                        options: COUNTS,
+                        value: String(draft.n)
+                      })
+                    }),
+                    jsx(ParamField, {
+                      label: '渠道与模型',
+                      children: jsxs('div', {
+                        className: 'flex flex-col gap-1.5',
                         children: [
-                          channel ? '这个渠道还没有模型：' : '先选一个渠道',
-                          channel
-                            ? jsx('button', {
-                                className: 'dshTool',
-                                disabled: detecting,
-                                onClick: detectModels,
-                                type: 'button',
-                                children: detecting ? '检测中…' : '检测模型'
+                          jsx(Select, {
+                            value: channel ? channel.id : '',
+                            onValueChange: id => {
+                              const next = channels.find(item => item.id === id)
+                              patchDraft({ channelId: id, model: next ? next.default_model || (next.models || [])[0] || '' : '' })
+                            },
+                            children: [
+                              jsx(SelectTrigger, { className: 'h-8 w-full', children: jsx(SelectValue, { placeholder: '选择渠道' }) }),
+                              jsx(SelectContent, {
+                                children: channels.map(item =>
+                                  jsx(SelectItem, { value: item.id, children: item.name || item.id }, item.id)
+                                )
                               })
-                            : null
+                            ]
+                          }),
+                          models.length > 0
+                            ? jsx(Select, {
+                                value: draft.model,
+                                onValueChange: model => patchDraft({ model }),
+                                children: [
+                                  jsx(SelectTrigger, { className: 'h-8 w-full', children: jsx(SelectValue, { placeholder: '选择模型' }) }),
+                                  jsx(SelectContent, {
+                                    children: models.map(model => jsx(SelectItem, { value: model, children: model }, model))
+                                  })
+                                ]
+                              })
+                            : jsxs('div', {
+                                className: 'flex flex-wrap items-center gap-1',
+                                children: [
+                                  jsx('span', {
+                                    className: 'dshFs10 leading-snug text-(--ui-text-quaternary)',
+                                    children: channel ? '这个渠道还没有模型' : '先选一个渠道'
+                                  }),
+                                  channel
+                                    ? jsx(Button, {
+                                        disabled: detecting,
+                                        onClick: detectModels,
+                                        size: 'xs',
+                                        variant: 'ghost',
+                                        children: detecting ? '检测中…' : '检测模型'
+                                      })
+                                    : null
+                                ]
+                              })
                         ]
                       })
+                    })
+                  ]
+                })
+              }),
+              jsxs('div', {
+                className: 'flex flex-col gap-2',
+                children: [
+                  error
+                    ? jsx('span', { className: 'dshFs11 leading-snug text-(--ui-danger)', children: error })
+                    : null,
+                  jsx(Button, {
+                    className: 'h-9 w-full',
+                    disabled: running || !draft.prompt.trim(),
+                    onClick: startJob,
+                    size: 'lg',
+                    children: running ? '生成中…' : '开始生成'
+                  }),
+                  running
+                    ? jsx(Button, {
+                        className: 'w-full',
+                        onClick: cancelJob,
+                        size: 'sm',
+                        variant: 'outline',
+                        children: '取消'
+                      })
+                    : null
                 ]
-              }),
-              error ? jsx('div', { className: 'dshError', children: error }) : null,
-              jsx('button', {
-                className: 'dshGenerate',
-                disabled: running || !draft.prompt.trim(),
-                onClick: startJob,
-                type: 'button',
-                children: running ? '生成中…' : '开始生成'
-              }),
-              running
-                ? jsx('button', { className: 'dshCancel', onClick: cancelJob, type: 'button', children: '取消' })
-                : null
+              })
             ]
           }),
 
-          // ── inspiration: DSH keeps a case grid beside the parameters ─────
-          jsx(InspirationPanel, {}),
-
-          // ── centre: the result board ─────────────────────────────────────
+          // ── centre: one image area, two states ────────────────────────────
+          // DSH never shows cases and results side by side: before a run the area
+          // is the case grid (something to start from), after it the area is the
+          // result board. Same slot, mutually exclusive.
           jsx('div', {
             className: 'dshCol dshCenter',
-            children: jsx('div', { className: 'dshCenterBody', children: jsx(ResultBoard, {}) })
+            children: jsx('div', {
+              className: 'dshCenterBody',
+              children: jsx(PreviewPane, {})
+            })
           }),
 
           // ── right: history rail ─────────────────────────────────────────
           jsx(StudioRail, {
             onOpen: record => {
+              $preview.set({ kind: 'record', id: record.id })
               loadRecordIntoStudio(record)
               haptic('tap')
             }
@@ -1826,7 +2112,7 @@ function ChannelsView() {
     className: 'flex h-full min-h-0',
     children: [
       jsxs('div', {
-        className: 'flex w-[320px] shrink-0 flex-col gap-2 overflow-y-auto border-r border-(--ui-stroke-secondary) p-3',
+        className: 'flex dshW320 shrink-0 flex-col gap-2 overflow-y-auto border-r border-(--ui-stroke-secondary) p-3',
         children: [
           jsxs('div', {
             className: 'flex items-center justify-between',
@@ -1836,7 +2122,23 @@ function ChannelsView() {
             ]
           }),
           channels.length === 0
-            ? jsx('div', { className: 'text-xs text-(--ui-text-tertiary)', children: '还没有渠道。右侧填 API 地址与密钥，保存后点「检测模型」。' })
+            ? jsxs('div', {
+                className: 'flex flex-col gap-2 rounded-[6px] border border-dashed border-(--ui-stroke-secondary) p-3',
+                children: [
+                  jsx('div', { className: 'dshFs11 font-medium text-(--ui-text-secondary)', children: '还没有渠道' }),
+                  jsx('div', {
+                    className: 'dshFs10 dshLeadingRelaxed text-(--ui-text-quaternary)',
+                    children: '在右侧填 API 地址与密钥，保存后点「检测模型」，探测到的模型点一下就是默认模型。'
+                  }),
+                  jsx(Button, {
+                    className: 'dshSelfStart',
+                    onClick: () => setForm(EMPTY_FORM),
+                    size: 'xs',
+                    variant: 'outline',
+                    children: '开始填写'
+                  })
+                ]
+              })
             : channels.map(channel =>
                 jsxs('div', {
                   className: cn(
@@ -1852,9 +2154,9 @@ function ChannelsView() {
                         channel.has_api_key ? null : jsx(Badge, { children: '无密钥' })
                       ]
                     }),
-                    jsx('div', { className: 'truncate text-[0.625rem] text-(--ui-text-quaternary)', children: channel.api_url }),
+                    jsx('div', { className: 'truncate dshFs10 text-(--ui-text-quaternary)', children: channel.api_url }),
                     jsxs('div', {
-                      className: 'flex items-center gap-1 text-[0.625rem] text-(--ui-text-tertiary)',
+                      className: 'flex items-center gap-1 dshFs10 text-(--ui-text-tertiary)',
                       children: [
                         jsx('span', { children: channel.default_model ? channel.default_model : `${(channel.models || []).length} 个模型` }),
                         jsx('span', { className: 'flex-1' }),
@@ -1874,13 +2176,13 @@ function ChannelsView() {
         className: 'min-w-0 flex-1 overflow-y-auto p-4',
         children: [
           jsxs('div', {
-            className: 'flex max-w-[560px] flex-col gap-2',
+            className: 'dshMaxForm flex flex-col gap-3',
             children: [
               jsx('div', { className: 'text-sm font-medium', children: form.id ? '编辑渠道' : '新建渠道' }),
               jsxs('div', {
                 className: 'flex flex-col gap-1',
                 children: [
-                  jsx('div', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: '名称' }),
+                  jsx('div', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '名称' }),
                   jsx(Input, {
                     className: 'h-8 text-xs',
                     placeholder: '例如：newapi / 官方 / 中转',
@@ -1892,7 +2194,7 @@ function ChannelsView() {
               jsxs('div', {
                 className: 'flex flex-col gap-1',
                 children: [
-                  jsx('div', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: 'API 地址（base，如 https://host/v1）' }),
+                  jsx('div', { className: 'dshFs11 text-(--ui-text-tertiary)', children: 'API 地址（base，如 https://host/v1）' }),
                   jsx(Input, {
                     className: 'h-8 font-mono text-xs',
                     placeholder: 'https://api.example.com/v1',
@@ -1905,7 +2207,7 @@ function ChannelsView() {
                 className: 'flex flex-col gap-1',
                 children: [
                   jsx('div', {
-                    className: 'text-[0.6875rem] text-(--ui-text-tertiary)',
+                    className: 'dshFs11 text-(--ui-text-tertiary)',
                     children: form.id ? 'API 密钥（留空 = 保持不变）' : 'API 密钥'
                   }),
                   jsx(Input, {
@@ -1920,7 +2222,7 @@ function ChannelsView() {
               jsxs('div', {
                 className: 'flex flex-col gap-1',
                 children: [
-                  jsx('div', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: '或从环境变量取密钥（可选）' }),
+                  jsx('div', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '或从环境变量取密钥（可选）' }),
                   jsx(Input, {
                     className: 'h-8 font-mono text-xs',
                     placeholder: 'MY_IMAGE_API_KEY',
@@ -1933,13 +2235,17 @@ function ChannelsView() {
                 className: 'flex items-center gap-2',
                 children: [
                   jsx(Switch, { checked: form.api_url_full, onCheckedChange: value => patch({ api_url_full: value }) }),
-                  jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: '地址已是完整接口地址（不自动拼 /images/…）' })
+                  jsx('span', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '地址已是完整接口地址（不自动拼 /images/…）' })
                 ]
+              }),
+              jsx('div', {
+                className: 'border-t border-(--ui-stroke-secondary) pt-3 dshFs11 font-medium text-(--ui-text-secondary)',
+                children: '高级（一般保持默认）'
               }),
               jsxs('div', {
                 className: 'flex items-center gap-2',
                 children: [
-                  jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: '协议' }),
+                  jsx('span', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '协议' }),
                   jsx(SegmentedControl, {
                     onChange: protocol => patch({ protocol }),
                     options: [
@@ -1954,23 +2260,23 @@ function ChannelsView() {
               jsxs('div', {
                 className: 'flex items-center gap-2',
                 children: [
-                  jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: '结果图下载超时' }),
+                  jsx('span', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '结果图下载超时' }),
                   jsx(Input, {
-                    className: 'h-7 w-[70px] text-xs',
+                    className: 'h-7 dshW70 text-xs',
                     max: 600,
                     min: 10,
                     onChange: event => patch({ download_timeout_s: Number(event.target.value) || 60 }),
                     type: 'number',
                     value: form.download_timeout_s
                   }),
-                  jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: '秒（10–600）' })
+                  jsx('span', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '秒（10–600）' })
                 ]
               }),
               jsxs('div', {
-                className: 'flex items-center gap-1.5 pt-1',
+                className: 'flex items-center gap-2 pt-2',
                 children: [
-                  jsx(Button, { disabled: busy, onClick: save, size: 'sm', children: busy ? '处理中…' : '保存' }),
-                  jsx(Button, { disabled: busy || !form.api_url, onClick: detect, size: 'sm', variant: 'outline', children: '检测模型' }),
+                  jsx(Button, { className: 'min-w-[92px]', disabled: busy, onClick: save, children: busy ? '处理中…' : '保存' }),
+                  jsx(Button, { disabled: busy || !form.api_url, onClick: detect, variant: 'outline', children: '检测模型' }),
                   form.id
                     ? jsx(Button, {
                         size: 'sm',
@@ -1985,20 +2291,20 @@ function ChannelsView() {
                     : null
                 ]
               }),
-              status ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: status }) : null
+              status ? jsx('div', { className: 'dshFs11 text-(--ui-text-tertiary)', children: status }) : null
             ]
           }),
           detected.length > 0
             ? jsxs('div', {
-                className: 'mt-4 flex max-w-[560px] flex-col gap-1',
+                className: 'dshMaxForm mt-4 flex flex-col gap-1',
                 children: [
-                  jsx('div', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: '探测到的生图模型（点一个设为默认）' }),
+                  jsx('div', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '探测到的生图模型（点一个设为默认）' }),
                   jsx('div', {
                     className: 'flex flex-wrap gap-1',
                     children: detected.map(model =>
                       jsx('button', {
                         className: cn(
-                          'rounded-[4px] border px-1.5 py-0.5 text-[0.6875rem]',
+                          'rounded-[4px] border px-1.5 py-0.5 dshFs11',
                           form.default_model === model.id
                             ? 'border-(--ui-accent) bg-(--ui-bg-tertiary) text-foreground'
                             : 'border-(--ui-stroke-secondary) text-(--ui-text-tertiary) hover:text-foreground'
@@ -2011,8 +2317,8 @@ function ChannelsView() {
                     )
                   }),
                   form.default_model
-                    ? jsx('div', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: `当前默认模型：${form.default_model}` })
-                    : jsx('div', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: '还没有选默认模型：不选的话工作室会默认用列表第一个' })
+                    ? jsx('div', { className: 'dshFs10 text-(--ui-text-quaternary)', children: `当前默认模型：${form.default_model}` })
+                    : jsx('div', { className: 'dshFs10 text-(--ui-text-quaternary)', children: '还没有选默认模型：不选的话工作室会默认用列表第一个' })
                 ]
               })
             : null
@@ -2095,7 +2401,7 @@ const GALLERY_MODEL_BADGE = model => {
 }
 
 /** One gallery card — DOM mirrors the upstream `article.galleryCard` tree. */
-function GalleryCard({ record, index, selected, selectMode, onSelect, onEditTags, onLoad, onToggleFavorite, onDelete, onTagClick }) {
+function GalleryCard({ record, index, selected, selectMode, onSelect, onEditTags, onLoad, onView, onToggleFavorite, onDelete, onTagClick }) {
   const image = (record.images || [])[0]
   const query = useQuery({
     queryKey: ['hermes-imagegen', 'file', image ? image.id : ''],
@@ -2125,8 +2431,8 @@ function GalleryCard({ record, index, selected, selectMode, onSelect, onEditTags
       jsxs('button', {
         className: 'galleryImageButton',
         'data-selecting': selectMode ? '' : undefined,
-        onClick: () => (selectMode ? onSelect(record.id) : onLoad(record)),
-        title: selectMode ? '选择' : '打开',
+        onClick: () => (selectMode ? onSelect(record.id) : onView(record)),
+        title: selectMode ? '选择' : '查看大图',
         type: 'button',
         children: [
           image
@@ -2238,6 +2544,8 @@ function GalleryCard({ record, index, selected, selectMode, onSelect, onEditTags
 }
 
 function HistoryView() {
+
+  const [viewer, setViewer] = useState(null)
   const [favoriteOnly, setFavoriteOnly] = useState(false)
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
@@ -2373,7 +2681,7 @@ function HistoryView() {
             sizing: 'content',
             value: favoriteOnly ? 'favorite' : 'all'
           }),
-          jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: `共 ${total} 条` }),
+          jsx('span', { className: 'dshFs11 text-(--ui-text-tertiary)', children: `共 ${total} 条` }),
           jsx(SegmentedControl, {
             onChange: value => {
               setSelectMode(value === 'select')
@@ -2394,11 +2702,11 @@ function HistoryView() {
         ? jsxs('div', {
             className: 'flex flex-wrap items-center gap-1',
             children: [
-              jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: '标签：' }),
+              jsx('span', { className: 'dshFs10 text-(--ui-text-quaternary)', children: '标签：' }),
               ...tags.map(tag =>
                 jsx('button', {
                   className: cn(
-                    'rounded-[4px] px-1.5 py-0.5 text-[0.625rem]',
+                    'rounded-[4px] px-1.5 py-0.5 dshFs10',
                     tagFilter === tag ? 'bg-(--ui-accent) text-white' : 'bg-(--ui-bg-tertiary) text-(--ui-accent) hover:opacity-80'
                   ),
                   onClick: () => setTagFilter(current => (current === tag ? '' : tag)),
@@ -2407,7 +2715,7 @@ function HistoryView() {
                 }, tag)
               ),
               tagFilter
-                ? jsx('button', { className: 'text-[0.625rem] text-(--ui-text-quaternary) hover:text-foreground', onClick: () => setTagFilter(''), type: 'button', children: '清除筛选' })
+                ? jsx('button', { className: 'dshFs10 text-(--ui-text-quaternary) hover:text-foreground', onClick: () => setTagFilter(''), type: 'button', children: '清除筛选' })
                 : null
             ]
           })
@@ -2416,7 +2724,7 @@ function HistoryView() {
         ? jsxs('div', {
             className: 'flex items-center gap-2 rounded-[5px] border border-(--ui-accent) px-2 py-1',
             children: [
-              jsx('span', { className: 'text-[0.6875rem]', children: `已选 ${selected.length} 条` }),
+              jsx('span', { className: 'dshFs11', children: `已选 ${selected.length} 条` }),
               jsx(Button, {
                 size: 'xs',
                 variant: 'ghost',
@@ -2431,7 +2739,7 @@ function HistoryView() {
             ]
           })
         : null,
-      error ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-danger)', children: error }) : null,
+      error ? jsx('div', { className: 'dshFs11 text-(--ui-danger)', children: error }) : null,
       total === 0 && !loading
         ? jsx(EmptyState, {
             className: 'flex-1',
@@ -2449,12 +2757,24 @@ function HistoryView() {
             className: 'flex min-h-0 flex-1 flex-col pr-1',
             children: [
               jsx('div', {
-                className: 'galleryMasonry',
+                className: 'galleryMasonry dshMasonryAuto',
                 'data-view': 'masonry',
                 children: items.map(record =>
                   jsx(GalleryCard, {
                     key: record.id,
                     onDelete: remove,
+                    onView: async target => {
+                      const ids = ((target.images || []).map(item => item.id)).filter(Boolean)
+                      const urls = await Promise.all(
+                        ids.map(id =>
+                          api.rest(`/files/${id}/inline`)
+                            .then(data => (data && data.data_url) || '')
+                            .catch(() => '')
+                        )
+                      )
+                      const usable = urls.filter(Boolean)
+                      if (usable.length) setViewer({ archiveId: target.id, images: usable, index: 0 })
+                    },
                     onEditTags: editTags,
                     onLoad: loadRecordIntoStudio,
                     onSelect: toggleSelect,
@@ -2479,56 +2799,121 @@ function HistoryView() {
                   })
                 : null
             ]
+          }),
+      // Same viewer as the studio board:一个 lightbox，两处复用。
+      viewer
+        ? jsx(BoardLightbox, {
+            archiveId: viewer.archiveId || '',
+            images: viewer.images,
+            index: viewer.index,
+            onChange: index => setViewer(current => (current ? { ...current, index } : current)),
+            onClose: () => setViewer(null)
           })
+        : null
     ]
   })
 }
 
 // ── templates ──────────────────────────────────────────────────────────────
 
-function TemplateThumb({ source, caseId, className }) {
-  const query = useQuery({
-    queryKey: ['hermes-imagegen', 'template', source, caseId],
-    queryFn: () => api.rest(`/templates/image/${source}/${caseId}/inline`),
-    staleTime: Infinity,
-    gcTime: 30 * 60 * 1000,
-    retry: 1
-  })
-  if (query.isPending) {
-    return jsx('div', { className: cn('animate-pulse rounded-[3px] bg-(--ui-bg-tertiary)', className) })
-  }
-  if (query.error) {
+/* The template libraries are plain public websites with static addresses, so
+ * the renderer builds the URL itself — no backend round trip, no restart, and
+ * the browser caches the pictures (they answer 200 with
+ * `access-control-allow-origin: *` plus max-age/etag).
+ *
+ * Each source stores its ref differently, so the base is written to fit:
+ *   vibeui        ref `images/case444.jpg` → base must stop at `.../data`
+ *   canghe        ref `case544.jpg`         → base `.../images`
+ *   handraw/prompt-signal/evolink           → refs are already absolute
+ */
+const TEMPLATE_BASES = {
+  vibeui: 'https://vibeui.top/extra/awesome-gpt-image-2/data',
+  canghe: 'https://gpt-image2.canghe.ai/images'
+}
+
+function templateImageUrl(source, item) {
+  const ref = (item && item.image) || ''
+  if (!ref) return ''
+  if (/^https?:\/\//i.test(ref)) return ref
+  const base = TEMPLATE_BASES[source]
+  if (!base) return ''
+  return `${base.replace(/\/$/, '')}/${ref.replace(/^\//, '')}`
+}
+
+function TemplateThumb({ source, item, alt, className }) {
+  const [failed, setFailed] = useState(false)
+  const url = templateImageUrl(source, item)
+  if (!url || failed) {
     return jsx('div', {
-      className: cn('flex items-center justify-center rounded-[3px] bg-(--ui-bg-tertiary) text-[0.5625rem] text-(--ui-text-quaternary)', className),
+      className: cn('flex items-center justify-center rounded-[3px] bg-(--ui-bg-tertiary) dshFs9 text-(--ui-text-quaternary)', className),
       children: '无图'
     })
   }
   return jsx('img', {
-    alt: caseId,
-    className: cn('rounded-[3px] border border-(--ui-stroke-secondary) object-cover', className),
-    src: query.data?.data_url || ''
+    alt: alt || '',
+    className: cn('rounded-[3px] border border-(--ui-stroke-secondary) bg-(--ui-bg-tertiary) object-cover', className),
+    loading: 'lazy',
+    src: url,
+    onError: () => setFailed(true)
   })
 }
 
 /** One case as a card: 4:3 thumbnail on top, prompt underneath (upstream shape). */
 function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
   const [expanded, setExpanded] = useState(false)
+  // The thumbnail crops to 4:3; hovering shows the same cached picture whole,
+  // fitted rather than cropped, so a tall case is readable before you use it.
+  const [preview, setPreview] = useState(null)
+  // naturalHeight / naturalWidth of the hovered picture: the frame tracks the
+  // image instead of padding it into a 4:3 box.
+  const [previewAspect, setPreviewAspect] = useState(0)
+
+  const schedulePreview = event => {
+    if (!templateImageUrl(source, item)) return
+    setPreview(event.currentTarget.getBoundingClientRect())
+  }
+  const cancelPreview = () => {
+    setPreview(null)
+    setPreviewAspect(0)
+  }
+
+  const previewBox = (() => {
+    if (!preview) return null
+    const aspect = previewAspect > 0.05 ? previewAspect : 3 / 4
+    let width = Math.round(Math.min(1200, Math.round(window.innerWidth * 0.42 * 2.5)) * 0.85)
+    let height = Math.round(width * aspect)
+    const maxHeight = window.innerHeight - 60
+    if (height > maxHeight) {
+      height = Math.max(240, maxHeight)
+      width = Math.round(height / aspect)
+    }
+    const gap = 14
+    let left = preview.right + gap
+    if (left + width > window.innerWidth - 8) left = preview.left - width - gap
+    if (left < 8) left = 8
+    let top = preview.top + preview.height / 2 - height / 2
+    top = Math.max(8, Math.min(top, window.innerHeight - height - 8))
+    return { height, left, top, width }
+  })()
+
   return jsxs('div', {
     className: 'flex flex-col gap-1 rounded-[6px] border border-(--ui-stroke-secondary) p-1.5',
+    onMouseEnter: schedulePreview,
+    onMouseLeave: cancelPreview,
     children: [
-      jsx(TemplateThumb, { className: 'aspect-[4/3] w-full', caseId: item.id, source }),
+      jsx(TemplateThumb, { alt: item.title || item.id, className: 'dshAspect43 w-full', item, source }),
       jsx('button', {
-        className: 'line-clamp-1 text-left text-[0.6875rem] font-medium hover:underline',
+        className: 'line-clamp-1 text-left dshFs11 font-medium hover:underline',
         onClick: () => setExpanded(value => !value),
         type: 'button',
         children: item.title || item.id
       }),
       jsx('div', {
-        className: cn('text-[0.625rem] leading-snug text-(--ui-text-tertiary)', expanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-2'),
+        className: cn('dshFs10 leading-snug text-(--ui-text-tertiary)', expanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-2'),
         children: item.prompt || ''
       }),
       jsxs('div', {
-        className: 'mt-auto flex items-center gap-1 text-[0.5625rem] text-(--ui-text-quaternary)',
+        className: 'mt-auto flex items-center gap-1 dshFs9 text-(--ui-text-quaternary)',
         children: [
           jsx('span', { className: 'min-w-0 flex-1 truncate', children: item.categoryZh || item.category || item.sourceLabel || '' }),
           jsx('button', {
@@ -2539,7 +2924,24 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
           }),
           jsx(Button, { className: 'shrink-0', size: 'xs', variant: 'ghost', onClick: () => onUse(item), children: '用这条' })
         ]
-      })
+      }),
+      previewBox && templateImageUrl(source, item)
+        ? jsx('div', {
+            className: 'dshThumbPreview',
+            style: { height: previewBox.height, left: previewBox.left, top: previewBox.top, width: previewBox.width },
+            children: [
+              jsx('img', {
+                alt: item.title || item.id,
+                src: templateImageUrl(source, item),
+                onLoad: event => {
+                  const img = event.currentTarget
+                  if (img.naturalWidth > 0) setPreviewAspect(img.naturalHeight / img.naturalWidth)
+                }
+              }),
+              item.title ? jsx('span', { className: 'dshThumbPreviewTitle', children: item.title }) : null
+            ]
+          })
+        : null
     ]
   })
 }
@@ -2601,33 +3003,53 @@ function InspirationPanel() {
             onClick: () => useCase(item),
             title: item.title || item.prompt || item.id,
             type: 'button',
-            children: jsx(TemplateThumb, { caseId: item.id, className: 'dshCaseThumb', source })
+            children: jsx(TemplateThumb, { alt: item.title || item.id, className: 'dshCaseThumb', item, source })
           }, `${item.id ?? index}`)
-        : jsx('div', { className: 'dshCaseCard', 'data-empty': '' }, `empty-${index}`)
+        : jsx('div', {
+            className: 'dshCaseCard',
+            'data-empty': ''
+          }, `empty-${index}`)
     )
+  }
+
+  // Loading and empty are SDK components; the grid is plain layout over tokens.
+  let body = jsx('div', {
+    className: 'dshCaseGrid',
+    'data-count': String(items.length),
+    children: cards
+  })
+  if (list.isPending) {
+    body = jsx('div', {
+      className: 'dshCaseGrid',
+      children: Array.from({ length: INSPIRATION_ROWS }, (unused, index) =>
+        jsx(Skeleton, { className: 'dshCaseCard' }, `inspiration-skeleton-${index}`)
+      )
+    })
+  } else if (items.length === 0) {
+    body = jsx(EmptyState, { className: 'min-h-0 py-6', description: '案例库为空。', title: '没有案例' })
   }
 
   return jsxs('div', {
     className: 'dshCol dshInspiration',
     children: [
       jsxs('div', {
-        className: 'dshInspirationHead',
+        className: 'flex items-center justify-between gap-2',
         children: [
-          jsx('span', { children: '灵感案例' }),
-          jsx('button', {
-            className: 'dshTool',
+          jsx('span', { className: 'dshFs11 font-medium text-(--ui-text-secondary)', children: '灵感案例' }),
+          jsx(Button, {
             disabled: list.isPending || total === 0,
             onClick: shuffle,
-            type: 'button',
+            size: 'xs',
+            variant: 'ghost',
             children: '随机'
           })
         ]
       }),
-      jsx('div', { className: 'dshCaseGrid', 'data-count': String(items.length), children: cards }),
+      jsx(ScrollArea, { className: 'min-h-0 flex-1', children: jsx(ScrollBody, { children: body }) }),
       list.error
-        ? jsx('span', { className: 'dshInspirationHint', children: errorText(list.error) })
+        ? jsx('span', { className: 'text-center dshFs10 text-(--ui-danger)', children: errorText(list.error) })
         : jsx('span', {
-            className: 'dshInspirationHint',
+            className: 'text-center dshFs10 text-(--ui-text-quaternary)',
             children: total > 0 ? `${offset + 1}–${Math.min(offset + items.length, total)} / ${total}` : '案例库为空'
           })
     ]
@@ -2647,6 +3069,9 @@ function TemplatesView() {
   const [favorites, setFavorites] = useState([])
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [refreshable, setRefreshable] = useState(false)
+  const scrollRef = useRef(null)
+  const sentinelRef = useRef(null)
+  const loadingRef = useRef(false)
 
   const favoriteKeys = useMemo(() => new Set(favorites.map(entry => `${entry.sourceId}:${entry.id}`)), [favorites])
 
@@ -2697,6 +3122,33 @@ function TemplatesView() {
     setRefreshable(Boolean(meta && meta.refreshable))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, sources.length])
+
+  // `load` is async, so the state flag lags a frame behind the observer; the ref
+  // is what actually stops a second page from being requested mid-flight.
+  useEffect(() => {
+    loadingRef.current = loading
+  }, [loading])
+
+  // Endless scroll: a sentinel after the last card pulls the next page in as it
+  // approaches the viewport, so nobody has to press 「加载更多」.
+  useEffect(() => {
+    const node = sentinelRef.current
+    if (!node || favoritesOnly) return undefined
+    if (items.length >= total) return undefined
+    const observer = new IntersectionObserver(
+      entries => {
+        if (!entries[0] || !entries[0].isIntersecting) return
+        if (loadingRef.current) return
+        load(source, items.length)
+      },
+      // The scrollbox host gives this pane an auto height, so the inner
+      // overflow-y container is not what actually scrolls — watching the
+      // viewport is what matches how the page really moves.
+      { rootMargin: '320px 0px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [items.length, total, source, favoritesOnly, load])
 
   const use = item => {
     patchDraft({ prompt: item.prompt, mode: $draft.get().mode })
@@ -2767,7 +3219,7 @@ function TemplatesView() {
         className: 'flex items-center gap-2',
         children: [
           jsx(Input, {
-            className: 'h-8 w-[240px] text-xs',
+            className: 'h-8 dshW240 text-xs',
             placeholder: '搜索标题 / 提示词 / 标签，回车',
             value: query,
             onChange: event => setQuery(event.target.value),
@@ -2784,7 +3236,7 @@ function TemplatesView() {
               load(source, 0, { category: next })
             },
             children: [
-              jsx(SelectTrigger, { className: 'h-8 w-[180px] text-xs', children: jsx(SelectValue, { placeholder: '全部分类' }) }),
+              jsx(SelectTrigger, { className: 'h-8 dshW180 text-xs', children: jsx(SelectValue, { placeholder: '全部分类' }) }),
               jsx(SelectContent, {
                 children: [
                   jsx(SelectItem, { value: '__all__', children: '全部分类' }),
@@ -2793,11 +3245,11 @@ function TemplatesView() {
               })
             ]
           }),
-          jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: `共 ${favoritesOnly ? visible.length : total} 条` }),
+          jsx('span', { className: 'dshFs11 text-(--ui-text-tertiary)', children: `共 ${favoritesOnly ? visible.length : total} 条` }),
           loading ? jsx(GlyphSpinner, {}) : null
         ]
       }),
-      error ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-danger)', children: error }) : null,
+      error ? jsx('div', { className: 'dshFs11 text-(--ui-danger)', children: error }) : null,
       visible.length === 0 && !loading
         ? jsx(EmptyState, {
             className: 'flex-1',
@@ -2806,8 +3258,9 @@ function TemplatesView() {
           })
         : jsx('div', {
             className: 'min-h-0 flex-1 overflow-y-auto',
+            ref: scrollRef,
             children: jsxs('div', {
-              className: 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] items-stretch gap-2',
+              className: 'grid dshGrid200 items-stretch gap-2',
               children: [
                 ...visible.map(item =>
                   jsx(TemplateCard, {
@@ -2820,15 +3273,19 @@ function TemplatesView() {
                   })
                 ),
                 !favoritesOnly && items.length < total
+                  ? jsxs('div', {
+                      className: 'col-span-full flex items-center justify-center gap-2 py-3 dshFs10 text-(--ui-text-quaternary)',
+                      children: [
+                        jsx('div', { ref: sentinelRef, style: { height: 1, width: 1 } }),
+                        loading ? jsx(GlyphSpinner, {}) : null,
+                        jsx('span', { children: loading ? '加载中…' : '继续向下滚动加载更多' })
+                      ]
+                    })
+                  : null,
+                !favoritesOnly && items.length >= total && total > 0
                   ? jsx('div', {
-                      className: 'col-span-full flex justify-center py-2',
-                      children: jsx(Button, {
-                        size: 'xs',
-                        variant: 'outline',
-                        disabled: loading,
-                        onClick: () => load(source, items.length),
-                        children: loading ? '加载中…' : '加载更多'
-                      })
+                      className: 'col-span-full py-3 text-center dshFs10 text-(--ui-text-quaternary)',
+                      children: `已加载全部 ${total} 条`
                     })
                   : null
               ]
@@ -2864,7 +3321,7 @@ function CanvasNodeFrame({ node, scale, selected, onSelect, onDragStart, childre
     },
     children: [
       jsx('div', {
-        className: 'flex h-5 shrink-0 cursor-move items-center justify-between gap-1 border-b border-(--ui-stroke-secondary) px-1.5 text-[0.625rem] text-(--ui-text-tertiary)',
+        className: 'flex h-5 shrink-0 cursor-move items-center justify-between gap-1 border-b border-(--ui-stroke-secondary) px-1.5 dshFs10 text-(--ui-text-tertiary)',
         onPointerDown: event => {
           event.stopPropagation()
           onDragStart(event, node)
@@ -2886,9 +3343,9 @@ function CanvasImageView({ asset, scale }) {
     enabled: Boolean(asset && asset.id),
     staleTime: Infinity
   })
-  if (!asset || !asset.id) return jsx('div', { className: 'grid flex-1 place-items-center text-[0.625rem] text-(--ui-text-quaternary)', children: '空图片' })
+  if (!asset || !asset.id) return jsx('div', { className: 'grid flex-1 place-items-center dshFs10 text-(--ui-text-quaternary)', children: '空图片' })
   if (query.isPending) return jsx('div', { className: 'flex-1 animate-pulse rounded bg-(--ui-bg-tertiary)' })
-  if (query.error) return jsx('div', { className: 'grid flex-1 place-items-center text-[0.625rem] text-(--ui-danger)', children: '素材读取失败' })
+  if (query.error) return jsx('div', { className: 'grid flex-1 place-items-center dshFs10 text-(--ui-danger)', children: '素材读取失败' })
   return jsx('img', { alt: asset.name || '', className: 'min-h-0 w-full flex-1 rounded object-contain', src: query.data?.data_url || '' })
 }
 
@@ -3150,7 +3607,7 @@ function PosterEditor({ asset, initialRecipe, onClose, onSaved }) {
           jsx(Button, { size: 'xs', variant: 'ghost', disabled: Boolean(busy), onClick: exportPng, children: '导出 PNG' }),
           jsx(Button, { size: 'xs', disabled: Boolean(busy), onClick: saveToCanvas, children: busy === 'save' ? '保存中…' : '保存到画布' }),
           jsx('span', { className: 'flex-1' }),
-          error ? jsx('span', { className: 'max-w-[240px] truncate text-[0.625rem] text-(--ui-danger)', children: error }) : null,
+          error ? jsx('span', { className: 'dshMaxW240 truncate dshFs10 text-(--ui-danger)', children: error }) : null,
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: onClose, children: '关闭' })
         ]
       }),
@@ -3181,7 +3638,7 @@ function PosterEditor({ asset, initialRecipe, onClose, onSaved }) {
             })
           }),
           jsxs('div', {
-            className: 'flex w-[240px] shrink-0 flex-col gap-1 overflow-y-auto text-[0.625rem]',
+            className: 'flex dshW240 shrink-0 flex-col gap-1 overflow-y-auto dshFs10',
             children: [
               jsx('div', {
                 className: 'flex flex-col gap-0.5',
@@ -3200,7 +3657,7 @@ function PosterEditor({ asset, initialRecipe, onClose, onSaved }) {
                     children: [
                       current.type === 'text'
                         ? jsx(Textarea, {
-                            className: 'h-16 w-full resize-none text-[0.625rem]',
+                            className: 'h-16 w-full resize-none dshFs10',
                             value: current.text,
                             onChange: event => patchLayer({ text: event.target.value })
                           })
@@ -3600,7 +4057,7 @@ function CanvasView() {
             jsx(Button, { size: 'xs', variant: 'ghost', onClick: loadPages, children: '刷新' })
           ]
         }),
-        error ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-danger)', children: error }) : null,
+        error ? jsx('div', { className: 'dshFs11 text-(--ui-danger)', children: error }) : null,
         pages.length === 0
           ? jsx(EmptyState, { className: 'flex-1', title: '还没有画布', description: '新建一个：把提示词、生成配置和结果连成一条可迭代的流程。' })
           : jsx('div', {
@@ -3615,7 +4072,7 @@ function CanvasView() {
                       type: 'button',
                       children: entry.title
                     }),
-                    jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: `${entry.nodeCount} 个节点 · r${entry.revision} · ${formatStamp(entry.updatedAt)}` }),
+                    jsx('span', { className: 'dshFs10 text-(--ui-text-quaternary)', children: `${entry.nodeCount} 个节点 · r${entry.revision} · ${formatStamp(entry.updatedAt)}` }),
                     jsx('span', { className: 'flex-1' }),
                     jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => openPage(entry.id), children: '打开' }),
                     jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => removePage(entry.id), children: '删除' })
@@ -3642,7 +4099,7 @@ function CanvasView() {
         children: [
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => setPage(null), children: '← 列表' }),
           jsx(Input, {
-            className: 'h-7 w-[180px] text-xs',
+            className: 'h-7 dshW180 text-xs',
             value: page.title,
             onChange: event => update(current => ({ ...current, title: event.target.value }))
           }),
@@ -3650,9 +4107,9 @@ function CanvasView() {
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => addNode('config'), children: '+ 配置' }),
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => addNode('image'), children: '+ 图片' }),
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => save(false), children: '保存' }),
-          jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: note || `r${page.revision} · ${Math.round(scale * 100)}%` }),
+          jsx('span', { className: 'dshFs10 text-(--ui-text-quaternary)', children: note || `r${page.revision} · ${Math.round(scale * 100)}%` }),
           jsx('span', { className: 'flex-1' }),
-          error ? jsx('span', { className: 'max-w-[280px] truncate text-[0.625rem] text-(--ui-danger)', children: error }) : null
+          error ? jsx('span', { className: 'dshMaxW280 truncate dshFs10 text-(--ui-danger)', children: error }) : null
         ]
       }),
       jsxs('div', {
@@ -3710,7 +4167,7 @@ function CanvasView() {
                   children:
                     node.type === 'text'
                       ? jsx(Textarea, {
-                          className: 'h-full w-full resize-none text-[0.6875rem]',
+                          className: 'h-full w-full resize-none dshFs11',
                           placeholder: '写提示词…',
                           value: node.metadata?.text || '',
                           onChange: event => patchNode(node.id, { text: event.target.value })
@@ -3721,7 +4178,7 @@ function CanvasView() {
                             children: [
                               jsx(CanvasImageView, { asset: node.metadata?.asset, scale }),
                               jsx('div', {
-                                className: 'flex items-center justify-between text-[0.625rem] text-(--ui-text-quaternary)',
+                                className: 'flex items-center justify-between dshFs10 text-(--ui-text-quaternary)',
                                 children: [
                                   jsx('span', { className: 'truncate', children: node.metadata?.asset?.name || '' }),
                                   jsxs('div', {
@@ -3746,13 +4203,13 @@ function CanvasView() {
                             ]
                           })
                         : jsxs('div', {
-                            className: 'flex min-h-0 flex-1 flex-col gap-1 text-[0.625rem]',
+                            className: 'flex min-h-0 flex-1 flex-col gap-1 dshFs10',
                             children: [
                               jsx(Select, {
                                 value: node.metadata?.channelId || (settings?.default_channel_id || ''),
                                 onValueChange: value => patchNode(node.id, { channelId: value, model: '' }),
                                 children: [
-                                  jsx(SelectTrigger, { className: 'h-6 text-[0.625rem]', children: jsx(SelectValue, { placeholder: '渠道' }) }),
+                                  jsx(SelectTrigger, { className: 'h-6 dshFs10', children: jsx(SelectValue, { placeholder: '渠道' }) }),
                                   jsx(SelectContent, {
                                     children: (settings?.channels || []).map(entry =>
                                       jsx(SelectItem, { value: entry.id, children: entry.name }, entry.id)
@@ -3761,7 +4218,7 @@ function CanvasView() {
                                 ]
                               }),
                               jsx(Input, {
-                                className: 'h-6 text-[0.625rem]',
+                                className: 'h-6 dshFs10',
                                 placeholder: '模型',
                                 value: node.metadata?.model || '',
                                 onChange: event => patchNode(node.id, { model: event.target.value })
@@ -3769,8 +4226,8 @@ function CanvasView() {
                               jsxs('div', {
                                 className: 'flex gap-1',
                                 children: [
-                                  jsx(Input, { className: 'h-6 text-[0.625rem]', value: node.metadata?.size || '', onChange: event => patchNode(node.id, { size: event.target.value }) }),
-                                  jsx(Input, { className: 'h-6 text-[0.625rem]', value: node.metadata?.quality || '', onChange: event => patchNode(node.id, { quality: event.target.value }) })
+                                  jsx(Input, { className: 'h-6 dshFs10', value: node.metadata?.size || '', onChange: event => patchNode(node.id, { size: event.target.value }) }),
+                                  jsx(Input, { className: 'h-6 dshFs10', value: node.metadata?.quality || '', onChange: event => patchNode(node.id, { quality: event.target.value }) })
                                 ]
                               }),
                               jsx('div', {
@@ -3968,7 +4425,7 @@ function EcommerceView() {
     className: 'flex h-full min-h-0 flex-col gap-2 p-3 text-xs',
     children: [
       jsxs('div', {
-        className: 'grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2',
+        className: 'grid dshGrid160 gap-2',
         children: [
           jsx(Input, { className: 'h-8 text-xs', placeholder: '项目名', value: form.projectName, onChange: event => patchForm({ projectName: event.target.value }) }),
           jsx(Input, { className: 'h-8 text-xs', placeholder: '商品名（一致性锚点）', value: form.productName, onChange: event => patchForm({ productName: event.target.value }) }),
@@ -4019,7 +4476,7 @@ function EcommerceView() {
           }, slot.key)
         )
       }),
-      error ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-danger)', children: error }) : null,
+      error ? jsx('div', { className: 'dshFs11 text-(--ui-danger)', children: error }) : null,
       planData
         ? jsxs('div', {
             className: 'flex items-center gap-2',
@@ -4035,7 +4492,7 @@ function EcommerceView() {
         className: 'min-h-0 flex-1 overflow-y-auto',
         children: planData
           ? jsxs('div', {
-              className: 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2',
+              className: 'grid dshGrid200 gap-2',
               children: planData.items.map((item, order) => {
                 const key = `${item.slotKey}-${item.index}`
                 const done = results[key]
@@ -4043,21 +4500,21 @@ function EcommerceView() {
                   className: 'flex flex-col gap-1 rounded border border-(--ui-stroke-secondary) p-1.5',
                   children: [
                     jsxs('div', {
-                      className: 'flex items-center justify-between text-[0.625rem]',
+                      className: 'flex items-center justify-between dshFs10',
                       children: [
                         jsx('span', { children: `${order + 1}. ${item.slotLabel} #${item.index + 1}` }),
                         jsx('span', { className: done ? (done.status === '失败' ? 'text-(--ui-danger)' : 'text-(--ui-text-tertiary)') : 'text-(--ui-text-quaternary)', children: done ? done.status : '待生成' })
                       ]
                     }),
                     jsx(Textarea, {
-                      className: 'h-24 w-full resize-none text-[0.625rem]',
+                      className: 'h-24 w-full resize-none dshFs10',
                       value: overrides[key] ?? item.prompt,
                       onChange: event => setOverrides(current => ({ ...current, [key]: event.target.value }))
                     }),
                     done && done.images.length
                       ? jsx('img', { alt: item.slotLabel, className: 'w-full rounded object-contain', src: done.images[0].dataUrl })
                       : null,
-                    done && done.error ? jsx('div', { className: 'text-[0.625rem] text-(--ui-danger)', children: done.error }) : null
+                    done && done.error ? jsx('div', { className: 'dshFs10 text-(--ui-danger)', children: done.error }) : null
                   ]
                 }, key)
               })
@@ -4163,7 +4620,7 @@ function CompareView() {
         className: 'flex flex-wrap items-center gap-2',
         children: [
           jsx('span', { className: 'font-medium', children: '同一提示词，投给多个模型' }),
-          jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: `渠道：${channel ? channel.name : '未选'} · 模式：${draft.mode === 'edit' ? '图生图' : '文生图'} · 比例 ${draft.size} · 清晰度 ${draft.quality}` }),
+          jsx('span', { className: 'dshFs10 text-(--ui-text-quaternary)', children: `渠道：${channel ? channel.name : '未选'} · 模式：${draft.mode === 'edit' ? '图生图' : '文生图'} · 比例 ${draft.size} · 清晰度 ${draft.quality}` }),
           jsx('span', { className: 'flex-1' }),
           jsx(Button, { size: 'xs', disabled: running || picked.length === 0, onClick: run, children: running ? '对比中…' : `对比生成（${picked.length}）` }),
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => setCards({}), children: '清空结果' })
@@ -4187,7 +4644,7 @@ function CompareView() {
                 )
               })
       }),
-      error ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-danger)', children: error }) : null,
+      error ? jsx('div', { className: 'dshFs11 text-(--ui-danger)', children: error }) : null,
       jsx('div', {
         className: 'min-h-0 flex-1 overflow-y-auto',
         children:
@@ -4198,14 +4655,14 @@ function CompareView() {
                 description: '提示词、参考图、遮罩都沿用工作室里当前的内容；每个模型各出一张，可以单独重试。'
               })
             : jsx('div', {
-                className: 'grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2',
+                className: 'grid dshGrid240 gap-2',
                 children: picked.map(model => {
                   const card = cards[model]
                   return jsxs('div', {
                     className: 'flex flex-col gap-1 rounded border border-(--ui-stroke-secondary) p-1.5',
                     children: [
                       jsxs('div', {
-                        className: 'flex items-center justify-between text-[0.625rem]',
+                        className: 'flex items-center justify-between dshFs10',
                         children: [
                           jsx('span', { className: 'truncate font-medium', children: model }),
                           jsx('span', {
@@ -4328,7 +4785,7 @@ function ImageGenPage() {
           }),
           jsx('span', { className: 'flex-1' }),
           version
-            ? jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: `v${version}` })
+            ? jsx('span', { className: 'dshFs10 text-(--ui-text-quaternary)', children: `v${version}` })
             : null
         ]
       }),

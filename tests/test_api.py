@@ -194,6 +194,36 @@ def test_inline_route_returns_data_url(client, monkeypatch):
     assert client.get("/api/plugins/hermes-imagegen/files/nope/inline").status_code == 404
 
 
+def test_history_archive_bundles_every_picture(client, monkeypatch):
+    """One save dialog for a whole batch: the zip must hold every picture of a run."""
+    import base64
+    import io
+    import zipfile
+
+    _add_channel(client)
+    monkeypatch.setattr(image_engine, "generate", _fake_generate())
+    channel_id = client.get("/api/plugins/hermes-imagegen/settings").json()["channels"][0]["id"]
+    created = client.post(
+        "/api/plugins/hermes-imagegen/jobs",
+        json={"channel_id": channel_id, "model": "gpt-image-2", "mode": "generate", "prompt": "a cat", "n": 3},
+    )
+    job = _wait_job(client, created.json()["job"]["id"])
+    generation_id = job["generation_id"]
+
+    response = client.get(f"/api/plugins/hermes-imagegen/history/{generation_id}/archive")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data_url"].startswith("data:application/zip;base64,")
+    assert body["filename"].endswith(".zip")
+    assert body["count"] == len(job["images"])
+    raw = base64.b64decode(body["data_url"].split(",", 1)[1])
+    names = zipfile.ZipFile(io.BytesIO(raw)).namelist()
+    assert len(names) == body["count"]
+    assert names[0].startswith("imagegen-01")
+
+    assert client.get("/api/plugins/hermes-imagegen/history/nope/archive").status_code == 404
+
+
 def test_history_delete_removes_files(client, monkeypatch):
     _add_channel(client)
     monkeypatch.setattr(image_engine, "generate", _fake_generate())
@@ -342,3 +372,26 @@ def test_ui_css_ships_every_surface_sheet(client):
     # HTTP cache replays the previous body: the plugin then runs NEW JavaScript (version
     # badge, new panels) while painting the OLD stylesheet, with no error anywhere.
     assert "no-store" in response.headers.get("cache-control", "")
+
+
+def test_template_image_serves_raw_bytes(client, monkeypatch):
+    """The desktop half points <img src> at this route instead of base64.
+
+    It has to answer with the actual bytes and a cacheable content type — the
+    whole point of moving off /inline is that the browser streams and caches it.
+    """
+    from imagegen_backend import templates as template_library
+
+    expected = png_bytes()
+
+    class FakeLibrary:
+        async def image(self, source_id, case_id):
+            assert (source_id, case_id) == ("vibeui", "444")
+            return expected, "image/png"
+
+    monkeypatch.setattr(template_library, "library", lambda: FakeLibrary())
+    response = client.get("/api/plugins/hermes-imagegen/templates/image/vibeui/444")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content == expected
+    assert "max-age" in response.headers["cache-control"]

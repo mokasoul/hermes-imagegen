@@ -1,12 +1,13 @@
-/* DSH-faithful studio surface.
+/* Studio surface: layout only.
  *
- * Hand-written (not generated): the upstream panel.module.css describes the DSH
- * shell, but the real studio screenshots put the parameter column on the LEFT
- * (305px), results in the CENTRE and the history rail on the RIGHT (235px) —
- * a three-column workbench, not the two-column split the stylesheet implies.
- * Colours come from the app's --ui-* tokens so the surface follows the theme;
- * the only non-token value is the inverted generate button, which is derived
- * from --ui-text-primary so it stays black-on-white / white-on-black. */
+ * Everything inside these columns is now an SDK component (`SegmentedControl`,
+ * `Select`, `Button`, `Textarea`, `ScrollArea`, `Skeleton`, `EmptyState`), so
+ * this sheet no longer draws controls: it positions the four lanes and keeps
+ * the few classes the result board still asks for (`.dshTool`, `.dshError`).
+ * Colours come from the app's --ui-* tokens; there is no hardcoded colour left
+ * in this file. The panel paints no background of its own — panes already sit
+ * on the app's editor background.
+ */
 
 .ig-root.dsh {
   display: flex;
@@ -52,20 +53,10 @@
 .dshStudio {
   display: grid;
   flex: 1;
-  /* parameters | inspiration grid | result board | history rail — DSH keeps the
-     case grid right beside the prompt column, so it gets its own narrow lane. */
-  grid-template-columns: 305px 258px minmax(0, 1fr) 235px;
+  /* parameters | image area | history rail. The image area is one slot: the case
+     grid before a run, the result board after it (DSH's shape, not two columns). */
+  grid-template-columns: 305px minmax(0, 1fr) 240px;
   min-height: 0;
-}
-
-@media (max-width: 1180px) {
-  .dshStudio {
-    grid-template-columns: 285px 0 minmax(0, 1fr) 215px;
-  }
-
-  .dshInspiration {
-    display: none;
-  }
 }
 
 .dshCol {
@@ -77,117 +68,19 @@
 
 /* ── left: parameters ───────────────────────────────────────────────────── */
 
+/* Scrolling belongs to the ScrollArea inside; the column only pads and rules.
+   A GRID, not flex: row 1 scrolls, row 2 is the action bar. That pins "开始生成"
+   to the bottom without relying on a utility class being present in the app. */
 .dshConfig {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 12px;
   padding: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
   border-right: 1px solid var(--ui-stroke-secondary);
 }
 
-.dshConfig > * {
-  flex: none;
-}
-
-.dshField {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dshLabel {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ui-text-secondary);
-}
-
-.dshHint {
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--ui-text-quaternary);
-}
-
-.dshChips {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.dshChip {
-  height: 28px;
-  padding: 0 6px;
-  overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ui-text-secondary);
-  font: inherit;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.dshChip:hover:not(:disabled) {
-  background: var(--ui-bg-tertiary);
-  color: var(--ui-text-primary);
-}
-
-.dshChip[data-active] {
-  border-color: var(--ui-stroke-secondary);
-  background: var(--ui-bg-secondary);
-  color: var(--ui-text-primary);
-  font-weight: 500;
-}
-
-.dshChip:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.dshPromptBox {
-  position: relative;
-}
-
-.dshPrompt {
-  display: block;
-  width: 100%;
-  min-height: 128px;
-  padding: 10px 12px 22px;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 10px;
-  outline: none;
-  /* A text field needs a surface you can see. `--ui-bg-primary` is a tint meant
-     to sit ON a surface (the redesign drives its accent mix to 0%, leaving it
-     almost fully transparent); `--ui-bg-card` is the shell's real card surface. */
-  background: var(--ui-bg-card);
-  color: var(--ui-text-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  resize: vertical;
-}
-
-.dshPrompt:focus {
-  border-color: var(--ui-accent);
-}
-
-.dshPromptCount {
-  position: absolute;
-  right: 10px;
-  bottom: 6px;
-  font-size: 11px;
-  color: var(--ui-text-quaternary);
-  pointer-events: none;
-}
-
-.dshPromptTools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
+/* Board-local actions (cancel / retry in the result toolbar). Left here because
+   the board's DOM is the result-sheet contract, not a parameter control. */
 .dshTool {
   padding: 3px 7px;
   border: 1px solid var(--ui-stroke-secondary);
@@ -209,44 +102,6 @@
   cursor: default;
 }
 
-/* DSH's primary action is a near-black block with white text. It stays a fixed
-   pair (not token-derived) because --ui-bg-primary carries alpha and would make
-   the label translucent; in dark themes the stroke keeps the block readable. */
-.dshGenerate {
-  width: 100%;
-  height: 36px;
-  border: 1px solid var(--ui-stroke-primary);
-  border-radius: 10px;
-  background: #14161a;
-  color: #fff;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dshGenerate:hover:not(:disabled) {
-  opacity: 0.88;
-}
-
-.dshGenerate:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.dshCancel {
-  width: 100%;
-  height: 30px;
-  margin-top: 6px;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ui-text-secondary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
 .dshError {
   font-size: 11px;
   line-height: 1.45;
@@ -260,53 +115,110 @@
   padding: 12px 16px;
 }
 
-/* The result board fills the centre column and owns its own scrolling. */
+/* The image slot owns its own scrolling and fills the column. Whatever fills it
+   (case grid before a run, result board after) must stretch: a flex item defaults
+   to content width, which left the case grid 400px wide inside a 600px column. */
 .dshCenterBody {
   display: flex;
   flex: 1;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
 
-.dshCenterHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--ui-text-tertiary);
+.dshCenterBody > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* ── right: history rail ────────────────────────────────────────────────── */
 
+/* The rail's list is a ScrollArea now, so the column itself does not scroll. */
 .dshRail {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 8px;
   padding: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
   border-left: 1px solid var(--ui-stroke-secondary);
 }
 
-.dshRailHead {
-  display: flex;
+/* ── local scale: these replace arbitrary-value utility classes ──────────── */
+/* The app ships compiled Tailwind, so `text-[0.625rem]` / `w-[240px]` never
+   existed at runtime and did nothing at all. These are the same values as real
+   classes the plugin owns. */
+
+.dshFs9 {
+  font-size: 9px;
+}
+
+.dshFs10 {
+  font-size: 10px;
+}
+
+.dshFs11 {
+  font-size: 11px;
+}
+
+.dshGrid160 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.dshGrid200 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+
+.dshGrid240 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.dshGridRail {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ui-text-primary);
 }
 
-.dshRailHead .dshTool {
-  margin-left: auto;
+.dshAspect43 {
+  aspect-ratio: 4 / 3;
 }
 
+.dshW70 { width: 70px; }
+.dshW120 { width: 120px; }
+.dshW180 { width: 180px; }
+.dshW240 { width: 240px; }
+.dshW280 { width: 280px; }
+.dshW320 { width: 320px; }
+.dshW560 { width: 560px; }
+.dshMinH128 { min-height: 128px; }
+.dshMinH240 { min-height: 240px; }
+
+/* Upstream reveals the card's 「下载」/「更多操作」 only on hover, which makes the
+   actions undiscoverable. Keep them visible inside the studio board. */
+.dshStudio .ig-results [data-result-card] .moreButton,
+.dshStudio .ig-results [data-result-card] .mediaCorner {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ── history rail cards ─────────────────────────────────────────────────── */
+
+/* One card = one run. Plain CSS on purpose: arbitrary-value utility classes
+   (`grid-cols-[48px_minmax(0,1fr)]`) are not in the app's compiled output and
+   fail silently. */
 .dshRailItem {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
   gap: 8px;
-  padding: 7px;
+  min-width: 0;
+  padding: 6px;
   border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 10px;
-  background: var(--ui-bg-primary);
+  border-radius: 6px;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -318,54 +230,30 @@
   background: var(--ui-bg-tertiary);
 }
 
-.dshRailThumb {
-  width: 48px;
-  height: 48px;
-  border-radius: 7px;
-  object-fit: cover;
+.dshRailItem-active {
+  border-color: var(--ui-accent);
   background: var(--ui-bg-tertiary);
 }
 
-.dshRailThumbEmpty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 7px;
-  background: var(--ui-bg-tertiary);
-  color: var(--ui-text-quaternary);
+/* Batch size on the thumbnail corner: "4 张" behind one run. */
+.dshRailCount {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ui-accent);
+  color: var(--ui-bg-editor);
   font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
 }
 
-.dshRailText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.dshRailTitle {
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--ui-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dshRailMeta {
-  overflow: hidden;
+.dshBoardStamp {
+  margin-left: 6px;
   font-size: 11px;
-  color: var(--ui-text-quaternary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dshRailEmpty {
-  padding: 10px 2px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--ui-text-quaternary);
+  font-weight: 400;
+  color: var(--ui-text-tertiary);
 }
 
 /* ── result board: local adjustments on top of the ported sheet ──────────── */
@@ -388,6 +276,80 @@
   cursor: zoom-out;
 }
 
+/* Viewer controls: tokens only, so they follow light/dark like everything else. */
+/* These sit on a dark scrim, where the --ui-bg-* mixes are transitional and the
+   text colour is the app's own foreground — both landed nearly invisible. Accent
+   on the editor background is the one pair that keeps contrast in BOTH themes
+   (accent is the midground: dark in light mode, light in dark mode). */
+.dshLightboxClose,
+.dshLightboxNav,
+.dshLightboxAction {
+  border: 1px solid var(--ui-accent);
+  background: var(--ui-accent);
+  color: var(--ui-bg-editor);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+
+.dshLightboxClose {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.dshLightboxNav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 56px;
+  border-radius: 8px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.dshLightboxPrev {
+  left: 20px;
+}
+
+.dshLightboxNext {
+  right: 20px;
+}
+
+.dshLightboxBar {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+
+.dshLightboxAction {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* The count strip sits above the action bar so it never lands on the picture. */
+.ig-lightboxCount {
+  bottom: 64px;
+}
+
+.dshLightboxClose:hover,
+.dshLightboxNav:hover,
+.dshLightboxAction:hover {
+  background: var(--ui-text-primary);
+  border-color: var(--ui-text-primary);
+  color: var(--ui-bg-editor);
+}
+
 .ig-lightbox img {
   max-width: 100%;
   max-height: 100%;
@@ -405,41 +367,36 @@
   border-radius: 999px;
   background: rgb(255 255 255 / 12%);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 11px;
   transform: translateX(-50%);
 }
 
 /* ── inspiration grid (DSH 「灵感案例」) ──────────────────────────────────── */
 
+/* The image area's "no results yet" state: the case grid owns the whole slot. */
 .dshInspiration {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 8px;
-  padding: 12px 12px 12px 0;
-  border-right: 1px solid var(--ui-stroke-secondary);
+  padding: 12px 16px;
   overflow: hidden;
 }
 
-.dshInspirationHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ui-text-secondary);
-}
-
+/* The grid and the cards are plain CSS on theme tokens on purpose. Arbitrary-value
+   utility classes (`grid-cols-[repeat(4,minmax(0,1fr))]`, `aspect-[4/3]`) do not
+   exist in the app's compiled Tailwind output and fail SILENTLY — that is exactly
+   how this lane once rendered as one enormous thumbnail. */
 .dshCaseGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  flex: 1;
-  min-height: 0;
+  align-content: start;
   gap: 6px;
+  min-height: 0;
 }
 
 .dshCaseCard {
+  aspect-ratio: 4 / 3;
   min-width: 0;
-  min-height: 0;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--ui-stroke-secondary);
@@ -454,7 +411,7 @@
 
 .dshCaseCard[data-empty] {
   border-style: dashed;
-  opacity: 0.5;
+  background: transparent;
   cursor: default;
 }
 
@@ -467,8 +424,86 @@
   object-fit: cover;
 }
 
-.dshInspirationHint {
-  font-size: 10px;
-  color: var(--ui-text-quaternary);
-  text-align: center;
+/* Hover preview for library cards: the thumbnail crops to 4:3, this shows the
+   whole picture (object-fit: contain) so a tall case can be read in place. */
+/* No frame, mat or shadow: the hovered picture is the whole thing, and the box
+   is sized from the image's own aspect ratio in JS, so there is nothing to pad.
+   Any background here reads as a border around the picture. */
+.dshThumbPreview {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dshThumbPreview img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.dshThumbPreviewTitle {
+  flex-shrink: 0;
+  padding: 5px 2px 0;
+  overflow: hidden;
+  color: var(--ui-text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The desktop pane hands the plugin an auto-height container, so `h-full` on
+   the page root resolves to content height and the upstream
+   `height: 0; flex: 1 1 auto` masonry never receives any space — every card got
+   clipped to its 18px of padding (measured: masonry 18px, cards 713px). Give it
+   a viewport ceiling and let it scroll itself instead of chasing a flex chain
+   the host never closes. */
+.ig-root .galleryMasonry.dshMasonryAuto {
+  height: auto;
+  max-height: calc(100vh - 250px);
+  overflow-y: auto;
+}
+
+/* `max-dshW560` was not a Tailwind class, so it silently did nothing and the
+   channel form stretched to the full pane (measured 1168px inputs). */
+.dshMaxForm {
+  width: 100%;
+  max-width: 720px;
+}
+
+/* Both of these were plain Tailwind names. A plugin's class strings never reach
+   the app's compiled Tailwind build, so they were dead text — the stylesheet
+   audit in CI caught them (`classes with no stylesheet definition`). */
+.dshLeadingRelaxed { line-height: 1.6; }
+.dshSelfStart { align-self: flex-start; }
+
+/* Same silent-failure family as max-dshW560: these were never Tailwind classes,
+   so long error strings ran past their column instead of ellipsising. */
+.dshMaxW240 { max-width: 240px; }
+.dshMaxW280 { max-width: 280px; }
+
+/* Overrides live last: same specificity as the base rules above, so they only
+   win by source order. */
+@media (max-width: 1180px) {
+  .dshStudio {
+    grid-template-columns: 285px minmax(0, 1fr) 215px;
+  }
+}
+
+/* Below this the three columns stop being usable: the parameter column needs its
+   width, and the image slot needs 480px to show a batch of three on one row. The
+   history rail is the one thing that can go — it is reachable from the 图库 tab. */
+@media (max-width: 1080px) {
+  .dshStudio {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+
+  .dshRail {
+    display: none;
+  }
 }

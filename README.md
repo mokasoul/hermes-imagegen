@@ -70,6 +70,32 @@ hermes plugins update hermes-imagegen --force   # 每个 profile 各一次
 
 装好之后，配置入口是插件自己的工作台：添加渠道 → 填 API 地址与密钥 → 检测并选择模型 → 保存。
 
+## 中间那块区域是「预览区」
+
+生图页的中栏只有一块区域，三态互斥，跟上游 DSH 一致：
+
+| 状态 | 显示什么 |
+|---|---|
+| 没选任何东西 | 灵感案例 4 列网格（点卡片回填提示词） |
+| 点了「开始生成」 | 当前任务（生成中就显示占位与用时） |
+| 点了右侧历史卡 | 那条历史记录，标题变成「历史记录 N · 时间」 |
+
+三种状态共用一个槽位，所以案例区与结果区不会互相挤压；结果板工具栏里有「灵感案例」可以随时回到案例网格。
+
+## 历史卡片 = 一次生成任务
+
+一张卡代表**一次运行**，不是一张图。缩略图左上角的数字是这次一共出了几张，meta 行写「文生图 · 模型 · N 张 · 时间」。任务一创建（状态 `running`）就会出现在历史里，meta 显示「生成中…」，跑完自动翻转成张数与时间。点卡片会同时**预览**这次结果并把参数回填到左侧。
+
+## 大图查看与下载
+
+点任意结果图进入大图查看：
+
+- `←` / `→` 翻页，`Esc` 关闭（右上角 ×、两侧 ‹ › 是同样的操作）
+- 底部「下载这一张」保存当前图，「全部下载 (N)」按 350ms 间隔逐张保存（浏览器对连发下载有限制）
+- 结果卡右下角的「下载」按钮、以及右键菜单里的「下载」是同一份实现
+
+图库页（顶部「图库」）点图也走同一个查看器。
+
 ## 数据在哪
 
 按 profile 隔离，位于 `$HERMES_HOME/imagegen/`（默认 profile 即 `~/.hermes/imagegen/`）：
@@ -101,6 +127,27 @@ export IMAGEGEN_LIVE_KEY_ENV=MY_IMAGE_API_KEY   # 环境变量名，密钥本身
 export MY_IMAGE_API_KEY=sk-…
 python scripts/live_check.py    # 建渠道 → 检测模型 → 生成一张 → 取图 → 查历史
 ```
+
+### 开发期分支约定
+
+`main` 只接受已验证的批次，日常改动全部提交到 `dev`：
+
+```bash
+git checkout dev                 # 一次性
+git push origin dev              # 每批改动
+git tag -a vX.Y.Z -m "…"         # 里程碑，可回退
+```
+
+安装副本跟着 `dev` 走（`hermes plugins update` 执行的是 `git pull --ff-only`，跟随当前分支的
+upstream；**tag 上是 detached HEAD，pull 会直接失败，所以本地更新只能跟分支，tag 只作里程碑标记**）：
+
+```bash
+cd ~/.hermes/plugins/hermes-imagegen
+git fetch origin dev:dev && git checkout dev && git branch -u origin/dev
+```
+
+攒够一个批次再开 PR：`gh pr create --base main --head dev`。合并后把 `dev` 对齐 main
+（`git checkout dev && git reset --hard origin/main`），继续下一批。
 
 本地联调：把 checkout 软链进插件目录（`linked` 开发模式，保存即热重载，无需 Rescan）：
 

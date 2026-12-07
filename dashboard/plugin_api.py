@@ -25,9 +25,12 @@ Endpoint map:
 from __future__ import annotations
 
 import base64
+import io
 import logging
 import re
 import sys
+import time
+import zipfile
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -320,6 +323,47 @@ async def image_file(image_id: str) -> FileResponse:
     if not path.exists():
         raise HTTPException(status_code=410, detail="图片文件已被删除")
     return FileResponse(path, media_type=mime, headers={"cache-control": "private, max-age=31536000, immutable"})
+
+
+@router.get("/history/{generation_id}/archive")
+async def history_archive(generation_id: str) -> dict[str, Any]:
+    """Every picture of one run as a single zip, as a data URL.
+
+    The renderer saves through ``<a download>``, which means Chromium's save
+    dialog — one per file. "全部下载 (3)" therefore asked the user three times and
+    looked broken if they only answered the first. One archive, one dialog.
+
+    Returned as a data URL for the same reason ``/files/<id>/inline`` is: the
+    renderer cannot put the gateway credential on a plain ``fetch`` of a binary.
+    """
+    record = _get_store().get(generation_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="记录不存在")
+    images = record.get("images") or []
+    if not images:
+        raise HTTPException(status_code=409, detail="这条记录还没有图片")
+    packed = 0
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for position, image in enumerate(images, start=1):
+            found = _get_store().image_path(str(image.get("id") or ""))
+            if found is None:
+                continue
+            path, _mime = found
+            if not path.exists():
+                continue
+            bundle.write(path, f"imagegen-{position:02d}{path.suffix or '.png'}")
+            packed += 1
+    if not packed:
+        raise HTTPException(status_code=410, detail="图片文件都已被删除")
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(float(record.get("created_at") or time.time())))
+    return {
+        "count": packed,
+        "filename": f"imagegen-{stamp}.zip",
+        "data_url": f"data:application/zip;base64,{encoded}",
+        "size_bytes": len(buffer.getvalue()),
+    }
 
 
 @router.get("/files/{image_id}/inline")

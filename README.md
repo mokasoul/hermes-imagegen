@@ -171,6 +171,23 @@ desktop/plugin.js               # 桌面半（PR2 提交构建产物）
 tests/                          # pytest，全部离线
 ```
 
+## 开发流程
+
+改完直接在 `main` 上提交推送，不开功能分支、不开 PR。CI 在 `push: main` 时照跑全部门禁，
+所以「快」不等于「跳过检查」。
+
+本地推之前先跑这几条，并且**读退出码本身**（`... | tail` 会把退出码换成 tail 的，门禁红了也看不出来）：
+
+```bash
+python scripts/build_plugin_ui_css.py; echo "exit=$?"   # 死类名会让这里非零
+../.venv-imagegen/bin/ruff check .; echo "exit=$?"
+../.venv-imagegen/bin/python -m pytest tests -q; echo "exit=$?"
+hermes plugins doctor .; echo "exit=$?"
+```
+
+生效边界：`desktop/` 改动热重载即可；`dashboard/` 改动要重启 gateway，
+因为插件路由是 gateway 启动时 `app.include_router()` 挂上去的（已挂载的插件不会热挂载）。
+
 ## 许可证
 
 Apache-2.0。上游项目 © dickpy 及贡献者；见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。

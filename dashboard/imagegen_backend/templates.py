@@ -292,7 +292,15 @@ class TemplateLibrary:
         base = source.get("image_base_url")
         if not base:
             raise TemplateError(f"模板库 {source['id']} 没有图片基址")
-        return [base + image_ref.lstrip("/")]
+        ref = image_ref.lstrip("/")
+        candidates = [base + ref]
+        # Some sources store the ref with the base's own trailing segment
+        # (vibeui: base `.../data/images/` + ref `images/case444.jpg`), which
+        # produced `.../data/images/images/case444.jpg` and a 404 on every case.
+        head, _, tail = base.rstrip("/").rpartition("/")
+        if tail and ref.startswith(tail + "/"):
+            candidates.append(f"{head}/{ref}")
+        return candidates
 
     async def image(self, source_id: str, case_id: str) -> tuple[bytes, str]:
         """Cached bytes for one case's reference image."""

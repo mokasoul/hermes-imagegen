@@ -2846,7 +2846,6 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
   // The thumbnail crops to 4:3; hovering shows the same cached picture whole,
   // fitted rather than cropped, so a tall case is readable before you use it.
   const [preview, setPreview] = useState(null)
-  const hoverTimer = useRef(0)
   const thumb = useQuery({
     queryKey: ['hermes-imagegen', 'template', source, item.id],
     queryFn: () => api.rest(`/templates/image/${source}/${item.id}/inline`),
@@ -2856,23 +2855,21 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
   })
   const thumbSrc = (thumb.data && thumb.data.data_url) || ''
 
-  useEffect(() => () => window.clearTimeout(hoverTimer.current), [])
-
   const schedulePreview = event => {
     if (!thumbSrc) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    window.clearTimeout(hoverTimer.current)
-    hoverTimer.current = window.setTimeout(() => setPreview(rect), 220)
+    setPreview(event.currentTarget.getBoundingClientRect())
   }
-  const cancelPreview = () => {
-    window.clearTimeout(hoverTimer.current)
-    setPreview(null)
-  }
+  const cancelPreview = () => setPreview(null)
 
   const previewBox = (() => {
     if (!preview) return null
-    const width = Math.min(480, Math.round(window.innerWidth * 0.42))
-    const height = Math.round((width * 3) / 4)
+    let width = Math.min(1200, Math.round(window.innerWidth * 0.42 * 2.5))
+    let height = Math.round((width * 3) / 4)
+    const maxHeight = window.innerHeight - 60
+    if (height > maxHeight) {
+      height = Math.max(240, maxHeight)
+      width = Math.round((height * 4) / 3)
+    }
     const gap = 14
     let left = preview.right + gap
     if (left + width > window.innerWidth - 8) left = preview.left - width - gap
@@ -3120,7 +3117,10 @@ function TemplatesView() {
         if (loadingRef.current) return
         load(source, items.length)
       },
-      { root: scrollRef.current || null, rootMargin: '320px 0px' }
+      // The scrollbox host gives this pane an auto height, so the inner
+      // overflow-y container is not what actually scrolls — watching the
+      // viewport is what matches how the page really moves.
+      { rootMargin: '320px 0px' }
     )
     observer.observe(node)
     return () => observer.disconnect()
@@ -3252,7 +3252,7 @@ function TemplatesView() {
                   ? jsxs('div', {
                       className: 'col-span-full flex items-center justify-center gap-2 py-3 dshFs10 text-(--ui-text-quaternary)',
                       children: [
-                        jsx('div', { className: 'h-px w-px', ref: sentinelRef }),
+                        jsx('div', { ref: sentinelRef, style: { height: 1, width: 1 } }),
                         loading ? jsx(GlyphSpinner, {}) : null,
                         jsx('span', { children: loading ? '加载中…' : '继续向下滚动加载更多' })
                       ]

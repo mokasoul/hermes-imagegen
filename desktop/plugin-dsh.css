@@ -59,25 +59,6 @@
   min-height: 0;
 }
 
-@media (max-width: 1180px) {
-  .dshStudio {
-    grid-template-columns: 285px minmax(0, 1fr) 215px;
-  }
-}
-
-/* Below this the three columns stop being usable: the parameter column needs its
-   width, and the image slot needs 480px to show a batch of three on one row. The
-   history rail is the one thing that can go — it is reachable from the 图库 tab. */
-@media (max-width: 1080px) {
-  .dshStudio {
-    grid-template-columns: 260px minmax(0, 1fr);
-  }
-
-  .dshRail {
-    display: none;
-  }
-}
-
 .dshCol {
   display: flex;
   flex-direction: column;
@@ -501,3 +482,24 @@
    so long error strings ran past their column instead of ellipsising. */
 .dshMaxW240 { max-width: 240px; }
 .dshMaxW280 { max-width: 280px; }
+
+/* Overrides live last: same specificity as the base rules above, so they only
+   win by source order. */
+@media (max-width: 1180px) {
+  .dshStudio {
+    grid-template-columns: 285px minmax(0, 1fr) 215px;
+  }
+}
+
+/* Below this the three columns stop being usable: the parameter column needs its
+   width, and the image slot needs 480px to show a batch of three on one row. The
+   history rail is the one thing that can go — it is reachable from the 图库 tab. */
+@media (max-width: 1080px) {
+  .dshStudio {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+
+  .dshRail {
+    display: none;
+  }
+}

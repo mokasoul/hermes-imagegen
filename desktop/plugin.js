@@ -16,16 +16,6 @@
 import {
   Badge,
   Button,
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   EmptyState,
   GlyphSpinner,
   Input,
@@ -491,7 +481,7 @@ function useBoardClock(active) {
 }
 
 /** Full-frame viewer: arrows page through this run, Escape closes. */
-function BoardLightbox({ images, index, onChange, onClose }) {
+function BoardLightbox({ images, index, onChange, onClose, archiveId = '' }) {
   const current = images[index] || ''
   useEffect(() => {
     const onKey = event => {
@@ -572,10 +562,31 @@ function BoardLightbox({ images, index, onChange, onClose }) {
           images.length > 1
             ? jsx('button', {
                 className: 'dshLightboxAction',
-                onClick: () => {
-                  images.forEach((dataUrl, position) => {
-                    window.setTimeout(() => saveDataUrl(dataUrl, `imagegen-${position + 1}.png`), position * 350)
-                  })
+                onClick: async event => {
+                  // <a download> goes through Chromium's save dialog, so saving N
+                  // pictures one by one asked N times. One archive => one dialog.
+                  if (!archiveId) {
+                    images.forEach((dataUrl, position) => {
+                      window.setTimeout(() => saveDataUrl(dataUrl, `imagegen-${position + 1}.png`), position * 350)
+                    })
+                    return
+                  }
+                  const button = event.currentTarget
+                  button.disabled = true
+                  try {
+                    const bundle = await api.rest(`/history/${archiveId}/archive`)
+                    if (bundle && bundle.data_url) saveDataUrl(bundle.data_url, bundle.filename || 'imagegen.zip')
+                  } catch (error) {
+                    // The archive route ships with the backend; an older gateway
+                    // answers 404. Degrade to one save per picture rather than
+                    // failing the button outright.
+                    images.forEach((dataUrl, position) => {
+                      window.setTimeout(() => saveDataUrl(dataUrl, `imagegen-${position + 1}.png`), position * 400)
+                    })
+                    $error.set(errorText(error))
+                  } finally {
+                    button.disabled = false
+                  }
                 },
                 type: 'button',
                 children: `全部下载 (${images.length})`
@@ -594,33 +605,6 @@ function BoardLightbox({ images, index, onChange, onClose }) {
 }
 
 /** The one menu every generated image opens (right-click or "…"). */
-
-/** Renders one action-group list into either menu family. Radix's context menu
- * and dropdown menu are separate roots with separate item primitives, so the
- * caller passes in the Item/Separator it wants; the groups stay identical. */
-function MenuItems({ groups, Item, MenuSeparator }) {
-  const rows = []
-  groups.forEach((group, groupIndex) => {
-    if (groupIndex > 0) rows.push(jsx(MenuSeparator, {}, `sep-${groupIndex}`))
-    group.forEach(action => {
-      rows.push(
-        jsx(
-          Item,
-          {
-            'data-menu-action': action.id,
-            disabled: Boolean(action.disabled),
-            onSelect: () => {
-              void action.onSelect()
-            },
-            children: action.label
-          },
-          action.id
-        )
-      )
-    })
-  })
-  return rows
-}
 
 /** Fetches every finished image of the job once and keeps the data URLs. */
 function useBoardImages(job) {
@@ -681,12 +665,101 @@ function saveDataUrl(dataUrl, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-function ResultBoardCard({ card, urls, onPreview, menuFor, onRetry, size, onImageLoad }) {
+function ImageActionMenu({ x, y, groups, label, onClose }) {
+  const menuRef = useRef(null)
+  const [position, setPosition] = useState({ left: x, top: y })
+
+  useLayoutEffect(() => {
+    const element = menuRef.current
+    if (!element) return
+    const rect = element.getBoundingClientRect()
+    setPosition({
+      left: Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)),
+      top: Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))
+    })
+  }, [x, y])
+
+  useEffect(() => {
+    const onKey = event => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
+  const move = direction => {
+    const element = menuRef.current
+    if (!element) return
+    const items = Array.from(element.querySelectorAll('[role="menuitem"]:not(:disabled)'))
+    if (items.length === 0) return
+    const current = items.indexOf(document.activeElement)
+    const next = current < 0 ? 0 : (current + direction + items.length) % items.length
+    items[next].focus()
+  }
+
+  const visible = groups.filter(group => group && group.length > 0)
+
+  return jsx('div', {
+    className: 'ig-menu overlay',
+    onMouseDown: onClose,
+    onContextMenu: event => {
+      event.preventDefault()
+      onClose()
+    },
+    children: jsx('div', {
+      ref: menuRef,
+      className: 'menu',
+      role: 'menu',
+      'aria-label': label,
+      'data-image-action-menu': '',
+      style: { left: position.left, top: position.top },
+      onMouseDown: event => event.stopPropagation(),
+      onKeyDown: event => {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault()
+          move(1)
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault()
+          move(-1)
+        }
+      },
+      children: visible.map((group, groupIndex) =>
+        jsxs('div', {
+          className: 'group',
+          role: 'group',
+          children: [
+            groupIndex > 0 ? jsx('span', { className: 'separator', 'aria-hidden': 'true' }) : null,
+            ...group.map((action, index) =>
+              jsx('button', {
+                autoFocus: groupIndex === 0 && index === 0,
+                className: 'item',
+                'data-menu-action': action.id,
+                disabled: Boolean(action.disabled),
+                onClick: () => {
+                  onClose()
+                  void action.onSelect()
+                },
+                role: 'menuitem',
+                type: 'button',
+                children: action.label
+              }, action.id)
+            )
+          ]
+        }, groupIndex)
+      )
+    })
+  })
+}
+
+function ResultBoardCard({ card, urls, onPreview, onMenu, onRetry, size, onImageLoad }) {
   const { image, index, status, channel, model, elapsed, liveSeconds, waiting, failed } = card
   const dataUrl = image ? urls[image.id] || '' : ''
   const available = Boolean(image)
   const sizeText = size ? `${size.width} × ${size.height}` : ''
-  const groups = menuFor ? menuFor(card) : []
 
   return jsxs('figure', {
     className: 'card',
@@ -700,31 +773,22 @@ function ResultBoardCard({ card, urls, onPreview, menuFor, onRetry, size, onImag
         'data-failed': failed ? '' : undefined,
         children: [
           available && dataUrl
-            ? jsxs(ContextMenu, {
-                children: [
-                  jsx(ContextMenuTrigger, {
-                    asChild: true,
-                    children: jsx('button', {
-                      className: 'imageButton',
-                      onClick: () => onPreview(index),
-                      title: '查看大图',
-                      type: 'button',
-                      children: jsx('img', {
-                        alt: model || `结果 ${index + 1}`,
-                        draggable: false,
-                        onLoad: event => onImageLoad(image, event.currentTarget),
-                        src: dataUrl
-                      })
-                    })
-                  }),
-                  jsx(ContextMenuContent, {
-                    children: jsx(MenuItems, {
-                      Item: ContextMenuItem,
-                      MenuSeparator: ContextMenuSeparator,
-                      groups
-                    })
-                  })
-                ]
+            ? jsx('button', {
+                className: 'imageButton',
+                onClick: () => onPreview(index),
+                onContextMenu: event => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  onMenu(event.clientX, event.clientY, index)
+                },
+                title: '查看大图',
+                type: 'button',
+                children: jsx('img', {
+                  alt: model || `结果 ${index + 1}`,
+                  draggable: false,
+                  onLoad: event => onImageLoad(image, event.currentTarget),
+                  src: dataUrl
+                })
               })
             : available
               ? jsx('div', { className: 'pending', children: jsx(GlyphSpinner, {}) })
@@ -764,16 +828,16 @@ function ResultBoardCard({ card, urls, onPreview, menuFor, onRetry, size, onImag
               })
             : null,
           available && dataUrl
-            ? jsxs(DropdownMenu, {
-                children: [
-                  jsx(DropdownMenuTrigger, {
-                    asChild: true,
-                    children: jsx('button', {
-                      'aria-label': '更多操作',
-                      className: 'moreButton',
-                      title: '更多操作',
-                      type: 'button',
-                      children: jsx('svg', {
+            ? jsx('button', {
+                'aria-label': '更多操作',
+                className: 'moreButton',
+                onClick: event => {
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  onMenu(rect.right - 6, rect.bottom + 4, index)
+                },
+                title: '更多操作',
+                type: 'button',
+                children: jsx('svg', {
                   'aria-hidden': 'true',
                   fill: 'currentColor',
                   height: 15,
@@ -784,18 +848,7 @@ function ResultBoardCard({ card, urls, onPreview, menuFor, onRetry, size, onImag
                     jsx('circle', { cx: 8, cy: 8, r: 1.3 }),
                     jsx('circle', { cx: 8, cy: 12.6, r: 1.3 })
                   ]
-                      })
-                    })
-                  }),
-                  jsx(DropdownMenuContent, {
-                    align: 'end',
-                    children: jsx(MenuItems, {
-                      Item: DropdownMenuItem,
-                      MenuSeparator: DropdownMenuSeparator,
-                      groups
-                    })
-                  })
-                ]
+                })
               })
             : null,
           waiting
@@ -842,6 +895,7 @@ function ResultBoard({ record = null }) {
   const settings = useValue($settings)
   useJobPolling()
 
+  const [menu, setMenu] = useState(null)
   const [preview, setPreview] = useState(null)
 
   const running = isRunning(job)
@@ -1093,7 +1147,7 @@ function ResultBoard({ record = null }) {
                 children: jsx(ResultBoardCard, {
                   card,
                   onImageLoad,
-                  menuFor: menuGroups,
+                  onMenu: (x, y, index) => setMenu({ x, y, index }),
                   onPreview: openPreview,
                   onRetry: retry,
                   size,
@@ -1104,8 +1158,18 @@ function ResultBoard({ record = null }) {
           }, `row-${rowIndex}`)
         )
       }),
+      menu !== null && cards[menu.index]
+        ? jsx(ImageActionMenu, {
+            groups: menuGroups(cards[menu.index]),
+            label: '图片操作',
+            onClose: () => setMenu(null),
+            x: menu.x,
+            y: menu.y
+          })
+        : null,
       preview !== null
         ? jsx(BoardLightbox, {
+            archiveId: isHistory ? job.id : (job && job.generation_id) || '',
             images: previewUrls,
             index: preview.index,
             onChange: index => setPreview({ index }),
@@ -2688,7 +2752,7 @@ function HistoryView() {
                         )
                       )
                       const usable = urls.filter(Boolean)
-                      if (usable.length) setViewer({ images: usable, index: 0 })
+                      if (usable.length) setViewer({ archiveId: target.id, images: usable, index: 0 })
                     },
                     onEditTags: editTags,
                     onLoad: loadRecordIntoStudio,
@@ -2718,6 +2782,7 @@ function HistoryView() {
       // Same viewer as the studio board:一个 lightbox，两处复用。
       viewer
         ? jsx(BoardLightbox, {
+            archiveId: viewer.archiveId || '',
             images: viewer.images,
             index: viewer.index,
             onChange: index => setViewer(current => (current ? { ...current, index } : current)),

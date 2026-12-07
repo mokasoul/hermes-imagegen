@@ -257,24 +257,6 @@ class TemplateLibrary:
             matches.append(case)
         offset = max(0, int(offset))
         limit = max(1, min(120, int(limit)))
-        # Hand the renderer a ready URL so it can point <img src> straight at the
-        # CDN: these sources are public, send `access-control-allow-origin: *`
-        # and cache with max-age/etag, so the browser does the work. The URL
-        # rules stay here, in the one place that already knows about per-source
-        # quirks (vibeui repeats its base's last path segment).
-        source = _source(source_id)
-        page: list[dict[str, Any]] = []
-        for case in matches[offset : offset + limit]:
-            image_url = ""
-            ref = case.get("image") or ""
-            if ref:
-                try:
-                    candidates = self._candidate_urls(source, ref)
-                except TemplateError:
-                    candidates = []
-                if candidates:
-                    image_url = candidates[-1] if len(candidates) > 1 else candidates[0]
-            page.append({**case, "imageUrl": image_url})
         return {
             "sourceId": snapshot["sourceId"],
             "origin": snapshot["origin"],
@@ -282,7 +264,7 @@ class TemplateLibrary:
             "total": len(matches),
             "offset": offset,
             "limit": limit,
-            "cases": page,
+            "cases": matches[offset : offset + limit],
             "categories": [{"id": key, "label": value} for key, value in sorted(categories.items())],
         }
 

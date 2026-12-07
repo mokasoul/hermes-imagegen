@@ -65,6 +65,19 @@
   }
 }
 
+/* Below this the three columns stop being usable: the parameter column needs its
+   width, and the image slot needs 480px to show a batch of three on one row. The
+   history rail is the one thing that can go — it is reachable from the 图库 tab. */
+@media (max-width: 1080px) {
+  .dshStudio {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+
+  .dshRail {
+    display: none;
+  }
+}
+
 .dshCol {
   display: flex;
   flex-direction: column;
@@ -150,6 +163,66 @@
   border-left: 1px solid var(--ui-stroke-secondary);
 }
 
+/* ── local scale: these replace arbitrary-value utility classes ──────────── */
+/* The app ships compiled Tailwind, so `text-[0.625rem]` / `w-[240px]` never
+   existed at runtime and did nothing at all. These are the same values as real
+   classes the plugin owns. */
+
+.dshFs9 {
+  font-size: 9px;
+}
+
+.dshFs10 {
+  font-size: 10px;
+}
+
+.dshFs11 {
+  font-size: 11px;
+}
+
+.dshGrid160 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.dshGrid200 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+
+.dshGrid240 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.dshGridRail {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+}
+
+.dshAspect43 {
+  aspect-ratio: 4 / 3;
+}
+
+.dshW70 { width: 70px; }
+.dshW120 { width: 120px; }
+.dshW180 { width: 180px; }
+.dshW240 { width: 240px; }
+.dshW280 { width: 280px; }
+.dshW320 { width: 320px; }
+.dshW560 { width: 560px; }
+.dshMinH128 { min-height: 128px; }
+.dshMinH240 { min-height: 240px; }
+
+/* Upstream reveals the card's 「下载」/「更多操作」 only on hover, which makes the
+   actions undiscoverable. Keep them visible inside the studio board. */
+.dshStudio .ig-results [data-result-card] .moreButton,
+.dshStudio .ig-results [data-result-card] .mediaCorner {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* ── history rail cards ─────────────────────────────────────────────────── */
 
 /* One card = one run. Plain CSS on purpose: arbitrary-value utility classes
@@ -190,7 +263,7 @@
   border-radius: 4px;
   background: var(--ui-accent);
   color: var(--ui-bg-editor);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   line-height: 14px;
 }
@@ -313,7 +386,7 @@
   border-radius: 999px;
   background: rgb(255 255 255 / 12%);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 11px;
   transform: translateX(-50%);
 }
 

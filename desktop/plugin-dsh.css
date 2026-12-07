@@ -442,3 +442,62 @@
   border-radius: 0;
   object-fit: cover;
 }
+
+/* Hover preview for library cards: the thumbnail crops to 4:3, this shows the
+   whole picture (object-fit: contain) so a tall case can be read in place. */
+.dshThumbPreview {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ui-stroke-secondary);
+  border-radius: 8px;
+  background: var(--ui-bg-primary);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+}
+
+.dshThumbPreview img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  background: var(--ui-bg-secondary);
+}
+
+.dshThumbPreviewTitle {
+  flex-shrink: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  color: var(--ui-text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-top: 1px solid var(--ui-stroke-secondary);
+}
+
+/* The desktop pane hands the plugin an auto-height container, so `h-full` on
+   the page root resolves to content height and the upstream
+   `height: 0; flex: 1 1 auto` masonry never receives any space — every card got
+   clipped to its 18px of padding (measured: masonry 18px, cards 713px). Give it
+   a viewport ceiling and let it scroll itself instead of chasing a flex chain
+   the host never closes. */
+.ig-root .galleryMasonry.dshMasonryAuto {
+  height: auto;
+  max-height: calc(100vh - 250px);
+  overflow-y: auto;
+}
+
+/* `max-dshW560` was not a Tailwind class, so it silently did nothing and the
+   channel form stretched to the full pane (measured 1168px inputs). */
+.dshMaxForm {
+  width: 100%;
+  max-width: 720px;
+}
+
+/* Same silent-failure family as max-dshW560: these were never Tailwind classes,
+   so long error strings ran past their column instead of ellipsising. */
+.dshMaxW240 { max-width: 240px; }
+.dshMaxW280 { max-width: 280px; }

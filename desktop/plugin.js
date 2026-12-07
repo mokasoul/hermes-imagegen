@@ -2122,7 +2122,23 @@ function ChannelsView() {
             ]
           }),
           channels.length === 0
-            ? jsx('div', { className: 'text-xs text-(--ui-text-tertiary)', children: '还没有渠道。右侧填 API 地址与密钥，保存后点「检测模型」。' })
+            ? jsxs('div', {
+                className: 'flex flex-col gap-2 rounded-[6px] border border-dashed border-(--ui-stroke-secondary) p-3',
+                children: [
+                  jsx('div', { className: 'dshFs11 font-medium text-(--ui-text-secondary)', children: '还没有渠道' }),
+                  jsx('div', {
+                    className: 'dshFs10 leading-relaxed text-(--ui-text-quaternary)',
+                    children: '在右侧填 API 地址与密钥，保存后点「检测模型」，探测到的模型点一下就是默认模型。'
+                  }),
+                  jsx(Button, {
+                    className: 'self-start',
+                    onClick: () => setForm(EMPTY_FORM),
+                    size: 'xs',
+                    variant: 'outline',
+                    children: '开始填写'
+                  })
+                ]
+              })
             : channels.map(channel =>
                 jsxs('div', {
                   className: cn(
@@ -2160,7 +2176,7 @@ function ChannelsView() {
         className: 'min-w-0 flex-1 overflow-y-auto p-4',
         children: [
           jsxs('div', {
-            className: 'flex max-dshW560 flex-col gap-2',
+            className: 'dshMaxForm flex flex-col gap-3',
             children: [
               jsx('div', { className: 'text-sm font-medium', children: form.id ? '编辑渠道' : '新建渠道' }),
               jsxs('div', {
@@ -2222,6 +2238,10 @@ function ChannelsView() {
                   jsx('span', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '地址已是完整接口地址（不自动拼 /images/…）' })
                 ]
               }),
+              jsx('div', {
+                className: 'border-t border-(--ui-stroke-secondary) pt-3 dshFs11 font-medium text-(--ui-text-secondary)',
+                children: '高级（一般保持默认）'
+              }),
               jsxs('div', {
                 className: 'flex items-center gap-2',
                 children: [
@@ -2253,10 +2273,10 @@ function ChannelsView() {
                 ]
               }),
               jsxs('div', {
-                className: 'flex items-center gap-1.5 pt-1',
+                className: 'flex items-center gap-2 pt-2',
                 children: [
-                  jsx(Button, { disabled: busy, onClick: save, size: 'sm', children: busy ? '处理中…' : '保存' }),
-                  jsx(Button, { disabled: busy || !form.api_url, onClick: detect, size: 'sm', variant: 'outline', children: '检测模型' }),
+                  jsx(Button, { className: 'min-w-[92px]', disabled: busy, onClick: save, children: busy ? '处理中…' : '保存' }),
+                  jsx(Button, { disabled: busy || !form.api_url, onClick: detect, variant: 'outline', children: '检测模型' }),
                   form.id
                     ? jsx(Button, {
                         size: 'sm',
@@ -2276,7 +2296,7 @@ function ChannelsView() {
           }),
           detected.length > 0
             ? jsxs('div', {
-                className: 'mt-4 flex max-dshW560 flex-col gap-1',
+                className: 'dshMaxForm mt-4 flex flex-col gap-1',
                 children: [
                   jsx('div', { className: 'dshFs11 text-(--ui-text-tertiary)', children: '探测到的生图模型（点一个设为默认）' }),
                   jsx('div', {
@@ -2524,6 +2544,7 @@ function GalleryCard({ record, index, selected, selectMode, onSelect, onEditTags
 }
 
 function HistoryView() {
+
   const [viewer, setViewer] = useState(null)
   const [favoriteOnly, setFavoriteOnly] = useState(false)
   const [items, setItems] = useState([])
@@ -2736,7 +2757,7 @@ function HistoryView() {
             className: 'flex min-h-0 flex-1 flex-col pr-1',
             children: [
               jsx('div', {
-                className: 'galleryMasonry',
+                className: 'galleryMasonry dshMasonryAuto',
                 'data-view': 'masonry',
                 children: items.map(record =>
                   jsx(GalleryCard, {
@@ -2822,8 +2843,49 @@ function TemplateThumb({ source, caseId, className }) {
 /** One case as a card: 4:3 thumbnail on top, prompt underneath (upstream shape). */
 function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
   const [expanded, setExpanded] = useState(false)
+  // The thumbnail crops to 4:3; hovering shows the same cached picture whole,
+  // fitted rather than cropped, so a tall case is readable before you use it.
+  const [preview, setPreview] = useState(null)
+  const hoverTimer = useRef(0)
+  const thumb = useQuery({
+    queryKey: ['hermes-imagegen', 'template', source, item.id],
+    queryFn: () => api.rest(`/templates/image/${source}/${item.id}/inline`),
+    staleTime: Infinity,
+    gcTime: 30 * 60 * 1000,
+    retry: 1
+  })
+  const thumbSrc = (thumb.data && thumb.data.data_url) || ''
+
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), [])
+
+  const schedulePreview = event => {
+    if (!thumbSrc) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    window.clearTimeout(hoverTimer.current)
+    hoverTimer.current = window.setTimeout(() => setPreview(rect), 220)
+  }
+  const cancelPreview = () => {
+    window.clearTimeout(hoverTimer.current)
+    setPreview(null)
+  }
+
+  const previewBox = (() => {
+    if (!preview) return null
+    const width = Math.min(480, Math.round(window.innerWidth * 0.42))
+    const height = Math.round((width * 3) / 4)
+    const gap = 14
+    let left = preview.right + gap
+    if (left + width > window.innerWidth - 8) left = preview.left - width - gap
+    if (left < 8) left = 8
+    let top = preview.top + preview.height / 2 - height / 2
+    top = Math.max(8, Math.min(top, window.innerHeight - height - 8))
+    return { height, left, top, width }
+  })()
+
   return jsxs('div', {
     className: 'flex flex-col gap-1 rounded-[6px] border border-(--ui-stroke-secondary) p-1.5',
+    onMouseEnter: schedulePreview,
+    onMouseLeave: cancelPreview,
     children: [
       jsx(TemplateThumb, { className: 'dshAspect43 w-full', caseId: item.id, source }),
       jsx('button', {
@@ -2848,7 +2910,17 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
           }),
           jsx(Button, { className: 'shrink-0', size: 'xs', variant: 'ghost', onClick: () => onUse(item), children: '用这条' })
         ]
-      })
+      }),
+      previewBox && thumbSrc
+        ? jsx('div', {
+            className: 'dshThumbPreview',
+            style: { height: previewBox.height, left: previewBox.left, top: previewBox.top, width: previewBox.width },
+            children: [
+              jsx('img', { alt: item.title || item.id, src: thumbSrc }),
+              item.title ? jsx('span', { className: 'dshThumbPreviewTitle', children: item.title }) : null
+            ]
+          })
+        : null
     ]
   })
 }
@@ -2976,6 +3048,9 @@ function TemplatesView() {
   const [favorites, setFavorites] = useState([])
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [refreshable, setRefreshable] = useState(false)
+  const scrollRef = useRef(null)
+  const sentinelRef = useRef(null)
+  const loadingRef = useRef(false)
 
   const favoriteKeys = useMemo(() => new Set(favorites.map(entry => `${entry.sourceId}:${entry.id}`)), [favorites])
 
@@ -3026,6 +3101,30 @@ function TemplatesView() {
     setRefreshable(Boolean(meta && meta.refreshable))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, sources.length])
+
+  // `load` is async, so the state flag lags a frame behind the observer; the ref
+  // is what actually stops a second page from being requested mid-flight.
+  useEffect(() => {
+    loadingRef.current = loading
+  }, [loading])
+
+  // Endless scroll: a sentinel after the last card pulls the next page in as it
+  // approaches the viewport, so nobody has to press 「加载更多」.
+  useEffect(() => {
+    const node = sentinelRef.current
+    if (!node || favoritesOnly) return undefined
+    if (items.length >= total) return undefined
+    const observer = new IntersectionObserver(
+      entries => {
+        if (!entries[0] || !entries[0].isIntersecting) return
+        if (loadingRef.current) return
+        load(source, items.length)
+      },
+      { root: scrollRef.current || null, rootMargin: '320px 0px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [items.length, total, source, favoritesOnly, load])
 
   const use = item => {
     patchDraft({ prompt: item.prompt, mode: $draft.get().mode })
@@ -3135,6 +3234,7 @@ function TemplatesView() {
           })
         : jsx('div', {
             className: 'min-h-0 flex-1 overflow-y-auto',
+            ref: scrollRef,
             children: jsxs('div', {
               className: 'grid dshGrid200 items-stretch gap-2',
               children: [
@@ -3149,15 +3249,19 @@ function TemplatesView() {
                   })
                 ),
                 !favoritesOnly && items.length < total
+                  ? jsxs('div', {
+                      className: 'col-span-full flex items-center justify-center gap-2 py-3 dshFs10 text-(--ui-text-quaternary)',
+                      children: [
+                        jsx('div', { className: 'h-px w-px', ref: sentinelRef }),
+                        loading ? jsx(GlyphSpinner, {}) : null,
+                        jsx('span', { children: loading ? '加载中…' : '继续向下滚动加载更多' })
+                      ]
+                    })
+                  : null,
+                !favoritesOnly && items.length >= total && total > 0
                   ? jsx('div', {
-                      className: 'col-span-full flex justify-center py-2',
-                      children: jsx(Button, {
-                        size: 'xs',
-                        variant: 'outline',
-                        disabled: loading,
-                        onClick: () => load(source, items.length),
-                        children: loading ? '加载中…' : '加载更多'
-                      })
+                      className: 'col-span-full py-3 text-center dshFs10 text-(--ui-text-quaternary)',
+                      children: `已加载全部 ${total} 条`
                     })
                   : null
               ]
@@ -3479,7 +3583,7 @@ function PosterEditor({ asset, initialRecipe, onClose, onSaved }) {
           jsx(Button, { size: 'xs', variant: 'ghost', disabled: Boolean(busy), onClick: exportPng, children: '导出 PNG' }),
           jsx(Button, { size: 'xs', disabled: Boolean(busy), onClick: saveToCanvas, children: busy === 'save' ? '保存中…' : '保存到画布' }),
           jsx('span', { className: 'flex-1' }),
-          error ? jsx('span', { className: 'max-dshW240 truncate dshFs10 text-(--ui-danger)', children: error }) : null,
+          error ? jsx('span', { className: 'dshMaxW240 truncate dshFs10 text-(--ui-danger)', children: error }) : null,
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: onClose, children: '关闭' })
         ]
       }),
@@ -3981,7 +4085,7 @@ function CanvasView() {
           jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => save(false), children: '保存' }),
           jsx('span', { className: 'dshFs10 text-(--ui-text-quaternary)', children: note || `r${page.revision} · ${Math.round(scale * 100)}%` }),
           jsx('span', { className: 'flex-1' }),
-          error ? jsx('span', { className: 'max-dshW280 truncate dshFs10 text-(--ui-danger)', children: error }) : null
+          error ? jsx('span', { className: 'dshMaxW280 truncate dshFs10 text-(--ui-danger)', children: error }) : null
         ]
       }),
       jsxs('div', {

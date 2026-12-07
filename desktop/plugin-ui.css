@@ -263,6 +263,10 @@
   min-width: 0;
 }
 
+.ig-root .min-w-\[92px\] {
+  min-width: 92px;
+}
+
 .ig-root .mt-2 {
   margin-top: 8px;
 }
@@ -335,6 +339,14 @@
   padding-top: 4px;
 }
 
+.ig-root .pt-2 {
+  padding-top: 8px;
+}
+
+.ig-root .pt-3 {
+  padding-top: 12px;
+}
+
 .ig-root .px-1 {
   padding-inline: 4px;
 }
@@ -365,10 +377,6 @@
 
 .ig-root .py-10 {
   padding-block: 40px;
-}
-
-.ig-root .py-2 {
-  padding-block: 8px;
 }
 
 .ig-root .py-3 {

@@ -2846,6 +2846,9 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
   // The thumbnail crops to 4:3; hovering shows the same cached picture whole,
   // fitted rather than cropped, so a tall case is readable before you use it.
   const [preview, setPreview] = useState(null)
+  // naturalHeight / naturalWidth of the hovered picture: the frame tracks the
+  // image instead of padding it into a 4:3 box.
+  const [previewAspect, setPreviewAspect] = useState(0)
   const thumb = useQuery({
     queryKey: ['hermes-imagegen', 'template', source, item.id],
     queryFn: () => api.rest(`/templates/image/${source}/${item.id}/inline`),
@@ -2859,16 +2862,20 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
     if (!thumbSrc) return
     setPreview(event.currentTarget.getBoundingClientRect())
   }
-  const cancelPreview = () => setPreview(null)
+  const cancelPreview = () => {
+    setPreview(null)
+    setPreviewAspect(0)
+  }
 
   const previewBox = (() => {
     if (!preview) return null
-    let width = Math.min(1200, Math.round(window.innerWidth * 0.42 * 2.5))
-    let height = Math.round((width * 3) / 4)
+    const aspect = previewAspect > 0.05 ? previewAspect : 3 / 4
+    let width = Math.round(Math.min(1200, Math.round(window.innerWidth * 0.42 * 2.5)) * 0.85)
+    let height = Math.round(width * aspect)
     const maxHeight = window.innerHeight - 60
     if (height > maxHeight) {
       height = Math.max(240, maxHeight)
-      width = Math.round((height * 4) / 3)
+      width = Math.round(height / aspect)
     }
     const gap = 14
     let left = preview.right + gap
@@ -2913,7 +2920,14 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
             className: 'dshThumbPreview',
             style: { height: previewBox.height, left: previewBox.left, top: previewBox.top, width: previewBox.width },
             children: [
-              jsx('img', { alt: item.title || item.id, src: thumbSrc }),
+              jsx('img', {
+                alt: item.title || item.id,
+                src: thumbSrc,
+                onLoad: event => {
+                  const img = event.currentTarget
+                  if (img.naturalWidth > 0) setPreviewAspect(img.naturalHeight / img.naturalWidth)
+                }
+              }),
               item.title ? jsx('span', { className: 'dshThumbPreviewTitle', children: item.title }) : null
             ]
           })

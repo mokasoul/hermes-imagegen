@@ -426,6 +426,9 @@
 
 /* Hover preview for library cards: the thumbnail crops to 4:3, this shows the
    whole picture (object-fit: contain) so a tall case can be read in place. */
+/* No frame, mat or shadow: the hovered picture is the whole thing, and the box
+   is sized from the image's own aspect ratio in JS, so there is nothing to pad.
+   Any background here reads as a border around the picture. */
 .dshThumbPreview {
   position: fixed;
   z-index: 70;
@@ -433,30 +436,25 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--ui-stroke-secondary);
-  border-radius: 8px;
-  background: var(--ui-bg-primary);
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
 }
 
 .dshThumbPreview img {
   flex: 1;
   min-height: 0;
   width: 100%;
+  display: block;
   object-fit: contain;
-  background: var(--ui-bg-secondary);
 }
 
 .dshThumbPreviewTitle {
   flex-shrink: 0;
-  padding: 5px 8px;
+  padding: 5px 2px 0;
   overflow: hidden;
   color: var(--ui-text-secondary);
   font-size: 11px;
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-top: 1px solid var(--ui-stroke-secondary);
 }
 
 /* The desktop pane hands the plugin an auto-height container, so `h-full` on

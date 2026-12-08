@@ -2880,7 +2880,9 @@ function TemplateCard({ source, item, favorited, onUse, onToggleFavorite }) {
   const previewBox = (() => {
     if (!preview) return null
     const aspect = previewAspect > 0.05 ? previewAspect : 3 / 4
-    let width = Math.round(Math.min(1200, Math.round(window.innerWidth * 0.42 * 2.5)) * 0.85)
+    // Half the previous box. The history: 480 → 2.5x → 85% → now half again,
+    // so 0.42 * 2.5 * 0.85 * 0.5.
+    let width = Math.round(Math.min(1200, Math.round(window.innerWidth * 0.42 * 2.5)) * 0.425)
     let height = Math.round(width * aspect)
     const maxHeight = window.innerHeight - 60
     if (height > maxHeight) {
